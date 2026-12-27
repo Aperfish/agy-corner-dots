@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--__SIDECAR_TOKEN_META__-->
+  <title>Corner Dots</title>
+  <link rel="stylesheet" href="/panel.css">
+  <script defer src="/corner-dots-core.js"></script>
+  <script defer src="/panel.js"></script>
+</head>
+<body>
+  <main class="panel">
+    <header class="panel-header">
+      <div class="brand">
+        <span class="brand-dot" id="brand-status-dot" title="CDP Status"></span>
+        <div class="brand-text">
+          <h1 data-i18n="title">Corner Dots</h1>
+          <span class="version-pill" id="version-pill">v1.0.0</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="icon-btn" id="lang-btn" title="Switch language">中/EN</button>
+        <button type="button" class="icon-btn" id="resync-btn" data-i18n-title="resyncTitle" title="重新同步到窗口">↻</button>
+      </div>
+    </header>
+
+    <section class="status-banner" id="status-banner">
+      <div class="status-row">
+        <span class="status-label" id="status-summary">连接中…</span>
+        <span class="compat-chip" id="compat-chip" hidden>Obsidian Prism 兼容</span>
+      </div>
+      <div class="status-sub" id="status-detail"></div>
+    </section>
+
+    <section class="card preview-card">
+      <div class="card-head">
+        <span class="card-title" data-i18n="previewTitle">六态动效实时预览</span>
+        <button type="button" class="pill-btn" id="cycle-btn" data-i18n="autoCycle">自动轮播</button>
+      </div>
+      <div class="preview-stage">
+        <div class="preview-canvas-wrap" id="preview-stage-wrap">
+          <svg id="preview-svg" viewBox="0 0 48 48" width="48" height="48" role="img" aria-label="Corner Dots preview">
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+          </svg>
+        </div>
+        <div class="preview-inline-mock">
+          <span class="mock-dots" id="mock-inline-dots">
+            <svg id="mock-inline-svg" viewBox="0 0 48 48" width="16" height="16" aria-hidden="true">
+              <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+              <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+              <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+              <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            </svg>
+          </span>
+          <span class="mock-label" id="mock-state-label">Thinking…</span>
+        </div>
+      </div>
+      <div class="state-grid" id="state-grid" role="group" aria-label="Semantic states">
+        <button type="button" class="state-btn" data-state="default">
+          <svg class="tile-svg" data-tile-state="default" viewBox="0 0 48 48" width="24" height="24" aria-hidden="true">
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+          </svg>
+          <span>default</span>
+        </button>
+        <button type="button" class="state-btn" data-state="search">
+          <svg class="tile-svg" data-tile-state="search" viewBox="0 0 48 48" width="24" height="24" aria-hidden="true">
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+          </svg>
+          <span>search</span>
+        </button>
+        <button type="button" class="state-btn" data-state="write">
+          <svg class="tile-svg" data-tile-state="write" viewBox="0 0 48 48" width="24" height="24" aria-hidden="true">
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+          </svg>
+          <span>write</span>
+        </button>
+        <button type="button" class="state-btn" data-state="read">
+          <svg class="tile-svg" data-tile-state="read" viewBox="0 0 48 48" width="24" height="24" aria-hidden="true">
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+          </svg>
+          <span>read</span>
+        </button>
+        <button type="button" class="state-btn" data-state="code">
+          <svg class="tile-svg" data-tile-state="code" viewBox="0 0 48 48" width="24" height="24" aria-hidden="true">
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+          </svg>
+          <span>code</span>
+        </button>
+        <button type="button" class="state-btn is-active" data-state="think">
+          <svg class="tile-svg" data-tile-state="think" viewBox="0 0 48 48" width="24" height="24" aria-hidden="true">
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+            <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
+          </svg>
+          <span>think</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="card controls-card">
+      <div class="control-row">
+        <div class="control-meta">
+          <span class="control-label" data-i18n="enableLabel">启用 Corner Dots 动效</span>
+          <span class="control-hint" data-i18n="enableHint">关闭后无损恢复原生与主题图标</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="opt-enabled" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="control-block">
+        <label class="control-label" for="opt-anim-mode" data-i18n="animModeLabel">动效触发模式</label>
+        <select id="opt-anim-mode" class="select-input">
+          <option value="auto" data-i18n="animModeAuto">六态自动语义切换（思考/搜索/读/写/代码/默认）</option>
+          <option value="cycle" data-i18n="animModeCycle">六态自动轮播（完整展示全部 6 种动效）</option>
+          <option value="default" data-i18n="animModeDefault">固定：default（景深呼吸）</option>
+          <option value="search" data-i18n="animModeSearch">固定：search（旋转木马）</option>
+          <option value="write" data-i18n="animModeWrite">固定：write（键帽双跳）</option>
+          <option value="read" data-i18n="animModeRead">固定：read（六角星摆动）</option>
+          <option value="code" data-i18n="animModeCode">固定：code（四角弧线交换）</option>
+          <option value="think" data-i18n="animModeThink">固定：think（3D 陀螺环）</option>
+        </select>
+      </div>
+
+      <div class="control-block">
+        <label class="control-label" for="opt-scope" data-i18n="scopeLabel">挂载范围</label>
+        <select id="opt-scope" class="select-input">
+          <option value="status-rows" data-i18n="scopeStatusRows">对话实时状态行（推荐，零冲突）</option>
+          <option value="thinking-only" data-i18n="scopeThinkingOnly">仅思考中（Thinking）</option>
+          <option value="all-spinners" data-i18n="scopeAllSpinners">全部对话与步骤加载指示器</option>
+        </select>
+      </div>
+
+      <div class="control-block">
+        <label class="control-label" for="opt-color-mode" data-i18n="colorLabel">配色策略</label>
+        <select id="opt-color-mode" class="select-input">
+          <option value="theme" data-i18n="colorTheme">自动跟随当前主题主色（推荐）</option>
+          <option value="camp" data-i18n="colorCamp">跟随模型阵营色（Obsidian Prism 联动）</option>
+          <option value="claude" data-i18n="colorClaude">Claude 经典陶土橙（#D97757）</option>
+          <option value="text" data-i18n="colorText">跟随状态行文字色（currentColor）</option>
+          <option value="custom" data-i18n="colorCustom">自定义颜色</option>
+        </select>
+        <div class="custom-color-row" id="custom-color-row" hidden>
+          <input type="color" id="opt-custom-color" value="#D97757">
+          <input type="text" id="opt-custom-hex" class="hex-input" value="#D97757" maxlength="7" spellcheck="false">
+        </div>
+      </div>
+
+      <div class="control-block">
+        <div class="range-head">
+          <label class="control-label" for="opt-size" data-i18n="sizeLabel">图标尺寸</label>
+          <span class="range-val" id="val-size">16 px</span>
+        </div>
+        <input type="range" id="opt-size" min="12" max="28" step="1" value="16">
+      </div>
+
+      <div class="control-block">
+        <div class="range-head">
+          <label class="control-label" for="opt-speed" data-i18n="speedLabel">播放速度</label>
+          <span class="range-val" id="val-speed">1.00×</span>
+        </div>
+        <input type="range" id="opt-speed" min="0.4" max="2.5" step="0.05" value="1.0">
+      </div>
+
+      <div class="control-block">
+        <label class="control-label" for="opt-transition" data-i18n="transitionLabel">状态切换方式</label>
+        <select id="opt-transition" class="select-input">
+          <option value="hub" data-i18n="transHub">中心汇聚平滑变形（Hub，原版）</option>
+          <option value="cut" data-i18n="transCut">直接切换（Cut）</option>
+        </select>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="control-row">
+        <div class="control-meta">
+          <span class="control-label" data-i18n="reducedMotionLabel">尊重系统减少动效</span>
+          <span class="control-hint" data-i18n="reducedMotionHint">不受 Obsidian Prism 轻柔模式冻结</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="opt-reduced-motion" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="control-row">
+        <div class="control-meta">
+          <span class="control-label" data-i18n="pauseBlurLabel">窗口失焦时暂停动画</span>
+          <span class="control-hint" data-i18n="pauseBlurHint">切到其他应用时降低 GPU/CPU 占用</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="opt-pause-blur" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+    </section>
+
+    <footer class="panel-footer">
+      <button type="button" class="ghost-btn" id="reset-btn" data-i18n="resetBtn">恢复默认</button>
+      <span class="credit">Math: sentacraft/corner-dots (MIT)</span>
+    </footer>
+  </main>
+</body>
+</html>

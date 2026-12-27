@@ -1,0 +1,16 @@
+{
+  "name": "agy-corner-dots",
+  "version": "1.0.0",
+  "description": "Theme-adaptive Claude six-state Corner Dots thinking & activity animation plugin for Google Antigravity.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "start": "node sidecars/corner_dots/main.mjs",
+    "once": "node sidecars/corner_dots/main.mjs --once",
+    "unmount": "node sidecars/corner_dots/main.mjs --unmount"
+  }
+}

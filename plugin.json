@@ -1,0 +1,9 @@
+{
+  "name": "agy-corner-dots",
+  "displayName": "Corner Dots",
+  "display_name": "Corner Dots",
+  "description": "Claude's six-state semantic loading animation (Corner Dots) for Google Antigravity — theme-adaptive, zero-dependency, and natively compatible with Obsidian Prism and all marketplace themes.",
+  "version": "1.0.0",
+  "license": "MIT",
+  "logo": "assets/logo.svg"
+}
