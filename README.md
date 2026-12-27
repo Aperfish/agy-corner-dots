@@ -2,6 +2,10 @@
 
 > 将 Claude 六态语义思考与活动动效（`default` / `search` / `write` / `read` / `code` / `think`）带入 Google Antigravity —— **独立轻量、零外部依赖，专为广泛兼容主流 AGY 主题插件（如 Obsidian Prism）与官方插件市场主题而设计。**
 
+<p align="center">
+  <img src="./assets/demo.gif" alt="AGY Corner Dots — 六态切换与中心汇聚 Hub 过渡演示" width="740" />
+</p>
+
 [English Overview](#english-overview) · [核心兼容特性](#为什么广泛兼容主流主题插件) · [六态语义映射](#六态语义与平滑-hub-过渡) · [安装与使用](#安装与使用)
 
 ---
