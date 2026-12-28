@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "pluginRoot": ".",
+  "categories": ["ui-themes"],
+  "tags": [
+    "corner-dots",
+    "claude",
+    "obsidian-prism",
+    "animation",
+    "theme-compatible",
+    "sidebar"
+  ],
+  "screenshots": ["assets/demo.gif"],
+  "minAntigravityVersion": "2.0.0",
+  "platforms": ["win32", "darwin", "linux"],
+  "releaseAsset": "agy-corner-dots.tar.gz"
+}

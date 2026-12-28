@@ -1,9 +1,26 @@
 {
   "name": "agy-corner-dots",
-  "displayName": "Corner Dots",
-  "display_name": "Corner Dots",
-  "description": "Claude's six-state semantic loading animation (Corner Dots) for Google Antigravity — theme-adaptive, zero-dependency, and natively compatible with Obsidian Prism and all marketplace themes.",
+  "displayName": "Corner Dots · Claude 六态加载动效",
+  "description": "Claude's six-state semantic loading animation (Corner Dots) with smooth moving-loop Hub transitions for Google Antigravity — zero-dependency, widely compatible with Obsidian Prism and all marketplace themes.",
   "version": "1.0.0",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "Aperfish",
+    "url": "https://github.com/Aperfish"
+  },
+  "homepage": "https://github.com/Aperfish/agy-corner-dots",
+  "repository": "https://github.com/Aperfish/agy-corner-dots",
   "license": "MIT",
-  "logo": "assets/logo.svg"
+  "keywords": [
+    "corner-dots",
+    "claude",
+    "obsidian-prism",
+    "animation",
+    "theme-compatible",
+    "sidebar"
+  ],
+  "suggestedPrompts": [
+    "打开 Corner Dots 侧边栏调整六态动效与配色",
+    "切换到六态自动轮播模式预览 Corner Dots 动效"
+  ]
 }
