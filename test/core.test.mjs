@@ -41,18 +41,40 @@ test('evaluateState produces finite bounded ellipses for every state across full
   }
 });
 
-test('code loop exhibits front/back depth radius separation and smooth overlapping beats', () => {
-  const midBeat = core.evaluateState('code', 0.125);
-  const radii = midBeat.map((d) => d.rx).sort((a, b) => a - b);
-  // Active front dot (~4.8+) should be noticeably larger than back partner (~4.2-4.3)
-  assert.ok(radii[radii.length - 1] - radii[0] >= 0.4, `expected depth spread >= 0.4, got ${radii}`);
-
-  // At beat boundary u=0.25, overlap means dots are not frozen at exact static corners
-  const atBoundary = core.evaluateState('code', 0.25);
-  const maxOffsetFromStatic = Math.max(
-    ...atBoundary.map((d) => Math.min(Math.abs(Math.abs(d.cx - 24) - 11.73), Math.abs(Math.abs(d.cy - 24) - 11.9)))
+test('code loop exhibits symmetric resting corners, starting-side depth, and diagonal non-spinning in bloom', () => {
+  // 1. At resting pose u=0.985, all four corner dots have equal radius (spread < 0.1)
+  const resting = core.evaluateState('code', 0.985);
+  const restRadii = resting.map((d) => d.rx);
+  assert.ok(
+    Math.max(...restRadii) - Math.min(...restRadii) < 0.1,
+    `expected equal resting radii (<0.1 spread), got ${restRadii}`
   );
-  assert.ok(maxOffsetFromStatic > 0.05, 'expected overlapping beat motion across beat boundary');
+
+  // 2. Across code.in, dots move radially along diagonals (angle change < 5 deg after leaving center)
+  const inDur = core.STATE_CONFIGS.code.inDuration;
+  const refAngles = core
+    .evaluateHubTransition('code', 'in', 1.0, 0, { elapsed: inDur, duration: inDur })
+    .map((d) => Math.atan2(d.cy - 24, d.cx - 24));
+  for (let step = 2; step <= 14; step += 1) {
+    const t = step / 14;
+    const pose = core.evaluateHubTransition('code', 'in', t, 0, { elapsed: t * inDur, duration: inDur });
+    for (let k = 0; k < 4; k += 1) {
+      const dist = Math.hypot(pose[k].cx - 24, pose[k].cy - 24);
+      if (dist < 0.5) continue;
+      const ang = Math.atan2(pose[k].cy - 24, pose[k].cx - 24);
+      let diff = Math.abs(ang - refAngles[k]);
+      if (diff > Math.PI) diff = 2 * Math.PI - diff;
+      const deg = (diff * 180) / Math.PI;
+      assert.ok(deg < 5, `expected radial code.in (<5 deg), dot ${k} at t=${t.toFixed(2)} drifted ${deg.toFixed(2)} deg`);
+    }
+  }
+
+  // 3. At beat 1 (u=0.122) and beat 3 (u=0.622) midpoints, the larger moving dot is always
+  //    the one that started on the right side (pair 0: dot 2 starts right on beat 1, dot 0 starts right on beat 3)
+  const beat1 = core.evaluateState('code', 0.122);
+  assert.ok(beat1[2].rx > beat1[0].rx + 0.3, `beat 1 right-starting dot 2 (${beat1[2].rx}) > left dot 0 (${beat1[0].rx})`);
+  const beat3 = core.evaluateState('code', 0.622);
+  assert.ok(beat3[0].rx > beat3[2].rx + 0.3, `beat 3 right-starting dot 0 (${beat3[0].rx}) > left dot 2 (${beat3[2].rx})`);
 });
 
 test('createEngine executes moving-loop seam -> out -> hub -> in -> loop transition cleanly', () => {

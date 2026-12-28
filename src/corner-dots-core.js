@@ -54,6 +54,7 @@
       hubRadius: 2.8,
       staticPhase: 0.2,
       fastIn: false,
+      holdPhase: true,
     }),
     write: Object.freeze({
       period: 2.0,
@@ -79,11 +80,12 @@
       period: 2.5,
       seams: Object.freeze([0, 0.24, 0.493, 0.747]),
       dots: 4,
-      outDuration: 0.30,
-      inDuration: 0.53,
+      outDuration: 0.22,
+      inDuration: 0.44,
       hubRadius: 3.15,
       staticPhase: 0.987,
       fastIn: false,
+      holdPhase: true,
     }),
     think: Object.freeze({
       period: 3.6667,
@@ -235,71 +237,45 @@
       });
     },
 
-    // Square: four beats with ~2.5-frame beat overlap so adjacent diagonal pairs flow smoothly,
-    // plus subtle front/back depth radius separation (~4.3 vs ~4.8) within each swapping pair.
+    // Square: four beats with ~2-frame overlap (WIN=0.275), symmetric resting corners (r=4.56),
+    // and perspective depth driven by starting side (right-side dot passes in front, left-side behind).
     code(uRaw) {
-      const u = (uRaw + 0.0067) % 1;
-      const corners = [
-        [-11.73, -11.9],
-        [11.73, -11.9],
-        [11.73, 11.9],
-        [-11.73, 11.9],
-      ];
-      // Each diagonal pair moves twice per full cycle with ~3-frame overlap into neighbor beats
-      const windowWidth = 0.33; // 0.25 nominal beat + 0.04 overlap on each side (~3 frames @ 30fps)
-      const halfWin = windowWidth / 2;
-
-      return corners.map(([x, y], k) => {
+      const u = (((uRaw + 0.003) % 1) + 1) % 1;
+      const X = 11.8;
+      const Y = 11.9;
+      const WIN = 0.275; // 0.25 beat + ~2 frames of overlap in total
+      const wrap = (v) => v - Math.round(v);
+      return [
+        [-X, -Y],
+        [X, -Y],
+        [X, Y],
+        [-X, Y],
+      ].map(([x, y], k) => {
         const pair = k % 2;
-        const isFrontDot = k < 2;
-        const c1 = pair * 0.25 + 0.125;
-        const c2 = (pair + 2) * 0.25 + 0.125;
-
-        const signedDist = (val, center) => {
-          let d = val - center;
-          if (d > 0.5) d -= 1;
-          if (d < -0.5) d += 1;
-          return d;
-        };
-
-        const d1 = signedDist(u, c1);
-        const d2 = signedDist(u, c2);
-
-        let sign = 1;
-        let theta = 0;
-        const easeSine = (t) => 0.5 - 0.5 * Math.cos(Math.PI * clamp01(t));
-
-        if (Math.abs(d1) <= halfWin) {
-          const t = (d1 + halfWin) / windowWidth;
-          sign = 1;
-          theta = Math.PI * easeSine(t);
-        } else if (Math.abs(d2) <= halfWin) {
-          const t = (d2 + halfWin) / windowWidth;
-          sign = -1;
-          theta = Math.PI * easeSine(t);
-        } else {
-          // Resting between beats: determine parity cleanly from unwrapped position relative to c1/c2
-          const inSwappedHalf =
-            pair === 0 ? u > c1 + halfWin && u < c2 - halfWin : u > c1 + halfWin && u < c2 - halfWin;
-          sign = inSwappedHalf ? -1 : 1;
-          theta = 0;
-        }
-
-        const sx = x * sign;
-        const sy = y * sign;
         const rot = pair === 0 ? -1 : 1;
+        const d1 = wrap(u - (pair * 0.25 + 0.125));
+        const d2 = wrap(u - (pair * 0.25 + 0.625));
+        let sign = 1;
+        let t = 0;
+        if (Math.abs(d1) <= WIN / 2) {
+          t = d1 / WIN + 0.5;
+        } else if (Math.abs(d2) <= WIN / 2) {
+          sign = -1;
+          t = d2 / WIN + 0.5;
+        } else if (d1 > 0 && d2 < 0) {
+          sign = -1; // resting on the swapped corner
+        }
+        const theta = Math.PI * (0.5 - 0.5 * Math.cos(Math.PI * clamp01(t)));
         const ca = Math.cos(theta);
         const sa = Math.sin(theta);
-
-        // Front dot of the active pair passes slightly nearer (~4.8), partner slightly further (~4.3)
-        const baseR = isFrontDot ? 4.56 : 4.26;
-        const depthDelta = isFrontDot ? 0.26 * sa : -0.06 * sa;
-        const r = baseR + depthDelta + 0.12 * sa * sa;
-
+        const sx = x * sign;
+        const sy = y * sign;
+        const near = sx > 0 ? 1 : -1; // depth follows the starting side, not the dot index
+        const p = 1 + near * 0.04 * sa;
         return dot(
-          24 + sx * ca - rot * 0.1 * sy * sa,
-          24 + sy * ca + rot * 0.81 * sx * sa,
-          r
+          24 + (sx * ca + 0.1 * sx * sa) * p,
+          24 + (sy * ca + rot * 0.8 * sx * sa) * p,
+          4.56 * (1 + near * 0.05 * sa)
         );
       });
     },
@@ -423,7 +399,7 @@
 
     if (direction === 'out') {
       const e = easeInOutCubic(t);
-      const liveU = seamPhase + (elapsed > 0 ? elapsed / cfg.period : 0);
+      const liveU = seamPhase + (!cfg.holdPhase && elapsed > 0 ? elapsed / cfg.period : 0);
       // Smoothly blend hub radius toward nextState's hub in the second half of out
       const hubBlend = t > 0.5 ? easeInOutCubic((t - 0.5) * 2) : 0;
       const targetHub = lerpSample(hubStart, hubEnd, hubBlend);
@@ -436,8 +412,9 @@
       return evaluateState(name, liveU).map((pose) => lerpSample(pose, HUB_VANISH, e));
     }
 
-    // `in`: rewind phase from -(inDuration / period) -> 0 so dot velocity matches loop at t=1
-    const inU = duration > 0 ? (elapsed - duration) / cfg.period : 0;
+    // `in`: for continuous-motion states rewind phase from -(inDuration / period) -> 0;
+    // for holdPhase states (code, search) bloom radially from their static pose without spinning
+    const inU = !cfg.holdPhase && duration > 0 ? (elapsed - duration) / cfg.period : 0;
     const targetPose = evaluateState(name, inU);
 
     // Seamless revive from arbitrary mid-exit / mid-transition pose (zero visual jump)
