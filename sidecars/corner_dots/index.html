@@ -49,7 +49,7 @@
         </div>
         <div class="preview-inline-mock">
           <span class="mock-dots" id="mock-inline-dots">
-            <svg id="mock-inline-svg" viewBox="0 0 48 48" width="16" height="16" aria-hidden="true">
+            <svg id="mock-inline-svg" viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
               <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
               <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
               <ellipse cx="24" cy="24" rx="0" ry="0" opacity="0"></ellipse>
@@ -172,9 +172,9 @@
       <div class="control-block">
         <div class="range-head">
           <label class="control-label" for="opt-size" data-i18n="sizeLabel">图标尺寸</label>
-          <span class="range-val" id="val-size">16 px</span>
+          <span class="range-val" id="val-size">20 px</span>
         </div>
-        <input type="range" id="opt-size" min="12" max="28" step="1" value="16">
+        <input type="range" id="opt-size" min="12" max="28" step="1" value="20">
       </div>
 
       <div class="control-block">
@@ -188,7 +188,7 @@
       <div class="control-block">
         <label class="control-label" for="opt-transition" data-i18n="transitionLabel">状态切换方式</label>
         <select id="opt-transition" class="select-input">
-          <option value="hub" data-i18n="transHub">中心汇聚平滑变形（Hub，原版）</option>
+          <option value="hub" data-i18n="transHub">中心汇聚平滑变形（Hub）</option>
           <option value="cut" data-i18n="transCut">直接切换（Cut）</option>
         </select>
       </div>
@@ -209,10 +209,10 @@
       <div class="control-row">
         <div class="control-meta">
           <span class="control-label" data-i18n="pauseBlurLabel">窗口失焦时暂停动画</span>
-          <span class="control-hint" data-i18n="pauseBlurHint">切到其他应用时降低 GPU/CPU 占用</span>
+          <span class="control-hint" data-i18n="pauseBlurHint">副屏挂机时建议保持关闭，仅隐藏窗口暂停</span>
         </div>
         <label class="switch">
-          <input type="checkbox" id="opt-pause-blur" checked>
+          <input type="checkbox" id="opt-pause-blur">
           <span class="slider"></span>
         </label>
       </div>

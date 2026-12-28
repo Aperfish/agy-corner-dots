@@ -6,9 +6,13 @@
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const MAX_EXTRA_SLOTS = 6;
   const TURN_END_DEBOUNCE_MS = 420;
-  const MAX_SEAM_WAIT_SEC = 0.45;
+  const MAX_SEAM_WAIT_SEC = 0.9;
+  const TRANSITION_SCALE = 0.78;
+  const RECONCILE_THROTTLE_MS = 90;
   const CYCLE_INTERVAL_MS = 3200;
   const REPLY_STREAM_HOLD_MS = 1400;
+  const BLOCKED_COLOR = '#F0AC55';
+  const CLAUDE_COLOR = '#D97757';
   const CYCLE_ORDER = ['default', 'search', 'write', 'read', 'code', 'think'];
 
   const core = globalThis.__agyCornerDotsCore;
@@ -51,6 +55,14 @@
     '[data-testid="cancel-button"]',
   ].join(', ');
 
+  const BLOCKED_PROMPT_SEL = [
+    '[data-testid="interaction-takeover-card"]',
+    '[data-testid="permission-prompt"]',
+    '[data-testid="ask-question-card"]',
+    'button[data-testid*="approve"]',
+    'button[data-testid*="allow-once"]',
+  ].join(', ');
+
   const SHIMMER_SEL = '.animate-shimmer-text, .shimmer-text-content, .shimmer-text-track';
   const SPINNER_SEL = '[data-testid="status-loading-spinner"], .animate-spin';
 
@@ -59,12 +71,12 @@
     scope: 'status-rows',
     animationMode: 'auto',
     colorMode: 'theme',
-    customColor: '#D97757',
-    size: 16,
+    customColor: CLAUDE_COLOR,
+    size: 20,
     speed: 1.0,
     transitionMode: 'hub',
     respectReducedMotion: true,
-    pauseWhenUnfocused: true,
+    pauseWhenUnfocused: false,
     ...(initialConfig && typeof initialConfig === 'object' ? initialConfig : {}),
   };
 
@@ -72,6 +84,8 @@
   let observer = null;
   let rafId = null;
   let scanTimer = null;
+  let reconcileTimer = null;
+  let lastReconcileAt = 0;
   let lastFrameTs = 0;
   let destroyed = false;
   let docHidden = document.hidden;
@@ -80,10 +94,8 @@
   let motionQuery = null;
 
   // Turn-persistent primary slot per conversation scope (never cut between commands!)
-  // Map<Element (scope), ScopeSlot>
   const scopeSlots = new Map();
   // Extra spinner slots used only in `all-spinners` mode
-  // Map<Element (host), ExtraSlot>
   const extraSlots = new Map();
 
   function nowMs() {
@@ -200,11 +212,12 @@
     };
   }
 
-  function resolveSlotColor(host, theme) {
+  function resolveSlotColor(host, theme, blocked = false) {
+    if (blocked) return BLOCKED_COLOR;
     const mode = config.colorMode || 'theme';
     if (mode === 'text') return 'currentColor';
-    if (mode === 'claude') return theme.isDark ? '#D97757' : '#C15F3C';
-    if (mode === 'custom') return config.customColor || '#D97757';
+    if (mode === 'claude') return CLAUDE_COLOR;
+    if (mode === 'custom') return config.customColor || CLAUDE_COLOR;
     if (mode === 'camp') {
       try {
         const campEl = host?.closest?.('[data-ag-cs-pane-camp]') || host || document.documentElement;
@@ -216,8 +229,8 @@
   }
 
   function applySlotStyle(slot, theme) {
-    const color = resolveSlotColor(slot.host, theme);
-    const sz = `${config.size || 16}px`;
+    const color = resolveSlotColor(slot.host, theme, Boolean(slot.isBlocked));
+    const sz = `${config.size || 20}px`;
     slot.mount.style.setProperty('width', sz, 'important');
     slot.mount.style.setProperty('height', sz, 'important');
     slot.mount.style.setProperty('min-width', sz, 'important');
@@ -233,8 +246,8 @@
     const rootEl = document.documentElement;
     rootEl.setAttribute('data-agy-cd-color-mode', config.colorMode || 'theme');
     rootEl.setAttribute('data-agy-cd-theme-tone', theme.isDark ? 'dark' : 'light');
-    rootEl.style.setProperty('--agy-cd-size', `${config.size || 16}px`);
-    rootEl.style.setProperty('--agy-cd-custom-color', config.customColor || '#D97757');
+    rootEl.style.setProperty('--agy-cd-size', `${config.size || 20}px`);
+    rootEl.style.setProperty('--agy-cd-custom-color', config.customColor || CLAUDE_COLOR);
   }
 
   function ensureStyle() {
@@ -258,6 +271,15 @@
     const loaders = scope.querySelectorAll('[data-testid="agent-loading"]');
     for (let i = 0; i < loaders.length; i += 1) {
       if (!isHiddenNode(loaders[i])) return true;
+    }
+    return false;
+  }
+
+  function isScopeWaitingApproval(scope) {
+    if (!scope || !scope.isConnected) return false;
+    const prompts = scope.querySelectorAll(BLOCKED_PROMPT_SEL);
+    for (let i = 0; i < prompts.length; i += 1) {
+      if (!isHiddenNode(prompts[i]) && !isOwnNode(prompts[i])) return true;
     }
     return false;
   }
@@ -365,11 +387,13 @@
     return null;
   }
 
-  // Pick the single primary live status row for a given conversation scope
+  // Pick the single primary live status row for a given conversation scope.
+  // Specific shimmer/tool rows outrank generic `[data-testid="agent-loading"]` so
+  // a persistent "Working…" loader never masks a specific Searching/Reading/Editing step.
   function findPrimaryTargetInScope(scope, scopeRunning) {
     if (!config.enabled || !scope || !scope.isConnected) return null;
 
-    // 1. Live Thinking trigger (highest semantic clarity, take latest in DOM)
+    // 1. Live Thinking trigger
     const thinkingTriggers = scope.querySelectorAll('button[data-testid="thinking-collapsible-trigger"]');
     for (let i = thinkingTriggers.length - 1; i >= 0; i -= 1) {
       const trig = thinkingTriggers[i];
@@ -387,19 +411,7 @@
       return null;
     }
 
-    // 2. Active [data-testid="agent-loading"]
-    const agentLoaders = scope.querySelectorAll('[data-testid="agent-loading"]');
-    for (let i = agentLoaders.length - 1; i >= 0; i -= 1) {
-      const el = agentLoaders[i];
-      if (resolveScope(el) !== scope || isHiddenNode(el) || isForbidden(el)) continue;
-      return {
-        host: el,
-        state: core.classifyActivity(extractActivityContext(el)),
-        hideTarget: findNativeIconToHide(el),
-      };
-    }
-
-    // 3. Active shimmer status rows (take the latest live row in the conversation stream)
+    // 2. Active shimmer status rows (most specific real-time tool/step description)
     const shimmers = scope.querySelectorAll(SHIMMER_SEL);
     for (let i = shimmers.length - 1; i >= 0; i -= 1) {
       const sh = shimmers[i];
@@ -413,7 +425,7 @@
       };
     }
 
-    // 4. Active tool-group / worked-for collapsible with spinner
+    // 3. Active tool-group / worked-for collapsible with spinner
     const groupBtns = scope.querySelectorAll(
       'button[data-testid="tool-group-collapsible"], button[data-testid="worked-for-collapsible"]'
     );
@@ -428,6 +440,18 @@
           hideTarget: findNativeIconToHide(btn),
         };
       }
+    }
+
+    // 4. Generic [data-testid="agent-loading"]
+    const agentLoaders = scope.querySelectorAll('[data-testid="agent-loading"]');
+    for (let i = agentLoaders.length - 1; i >= 0; i -= 1) {
+      const el = agentLoaders[i];
+      if (resolveScope(el) !== scope || isHiddenNode(el) || isForbidden(el)) continue;
+      return {
+        host: el,
+        state: core.classifyActivity(extractActivityContext(el)),
+        hideTarget: findNativeIconToHide(el),
+      };
     }
 
     // 5. Fallback: latest live status-loading-spinner inside conversation rows
@@ -447,7 +471,6 @@
     return null;
   }
 
-  // Fallback host during inter-command gap if React removed the previous shimmer node
   function findGapFallbackHost(scope) {
     const candidates = scope.querySelectorAll(
       'button[data-testid="tool-group-collapsible"], button[data-testid="thinking-collapsible-trigger"], button[data-testid="worked-for-collapsible"]'
@@ -455,10 +478,36 @@
     for (let i = candidates.length - 1; i >= 0; i -= 1) {
       const el = candidates[i];
       if (resolveScope(el) === scope && !isHiddenNode(el) && !isForbidden(el)) {
-        return { host: el, hideTarget: findNativeIconToHide(el), isHoldBar: false };
+        return { host: el, hideTarget: findNativeIconToHide(el) };
       }
     }
     return null;
+  }
+
+  // Lightweight fallback hold-bar for pure-text replies with zero tool/thinking headers yet
+  function ensureHoldBar(scope, slot) {
+    if (slot.holdBar && slot.holdBar.isConnected) return slot.holdBar;
+    const viewport =
+      scope.querySelector('[data-testid="autoscroll-viewport"] > div') ||
+      scope.querySelector('[data-testid="autoscroll-viewport"]') ||
+      null;
+    if (!viewport || isHiddenNode(viewport)) return null;
+
+    const bar = document.createElement('div');
+    bar.className = 'agy-cd-hold-bar';
+    bar.setAttribute('data-agy-cd-own', '1');
+    viewport.appendChild(bar);
+    slot.holdBar = bar;
+    return bar;
+  }
+
+  function removeHoldBar(slot) {
+    if (slot.holdBar) {
+      try {
+        if (slot.holdBar.parentNode) slot.holdBar.parentNode.removeChild(slot.holdBar);
+      } catch {}
+      slot.holdBar = null;
+    }
   }
 
   function createSlotSvg() {
@@ -492,6 +541,11 @@
 
   function renderSlot(slot) {
     const pose = slot.engine.currentPose();
+    const phase = slot.engine.getTransitionPhase();
+    const sizePx = Math.max(12, Number(config.size || 20));
+    // Protect tiny sub-pixel dots (e.g. read center pass) at <20px during steady loop only
+    const minLoopR = phase === 'loop' && sizePx < 20 ? 0.45 * (48 / sizePx) : 0;
+
     const unused = slot.dotEls.length - pose.length;
     for (let i = 0; i < slot.dotEls.length; i += 1) {
       const el = slot.dotEls[i];
@@ -503,17 +557,19 @@
         el.setAttribute('opacity', '0');
       } else {
         const s = pose[i - unused];
+        const rx = minLoopR > 0 ? Math.max(minLoopR, s.rx) : Math.max(0, s.rx);
+        const ry = minLoopR > 0 ? Math.max(minLoopR, s.ry) : Math.max(0, s.ry);
         el.setAttribute('cx', s.cx.toFixed(2));
         el.setAttribute('cy', s.cy.toFixed(2));
-        el.setAttribute('rx', Math.max(0, s.rx).toFixed(2));
-        el.setAttribute('ry', Math.max(0, s.ry).toFixed(2));
+        el.setAttribute('rx', rx.toFixed(2));
+        el.setAttribute('ry', ry.toFixed(2));
         el.setAttribute('opacity', s.opacity.toFixed(3));
       }
     }
     const state = slot.engine.getState();
     slot.svg.setAttribute('aria-label', `Loading: ${state}`);
     slot.mount.setAttribute('data-agy-cd-state', state);
-    slot.mount.setAttribute('data-agy-cd-phase', slot.engine.getTransitionPhase());
+    slot.mount.setAttribute('data-agy-cd-phase', phase);
   }
 
   function detachHostBinding(slot) {
@@ -530,8 +586,12 @@
   }
 
   function attachMountToHost(slot, host, hideTarget, inlineMode = false) {
+    if (host !== slot.holdBar) {
+      removeHoldBar(slot);
+    }
+
     if (slot.host === host && slot.mount.isConnected && slot.mount.parentElement === host) {
-      if (host.getAttribute('data-agy-cd-host') !== '1') {
+      if (host !== slot.holdBar && host.getAttribute('data-agy-cd-host') !== '1') {
         host.setAttribute('data-agy-cd-host', '1');
       }
       if (hideTarget && hideTarget !== slot.hiddenEl) {
@@ -561,7 +621,9 @@
       }
       host.insertBefore(slot.mount, host.firstChild);
     }
-    host.setAttribute('data-agy-cd-host', '1');
+    if (host !== slot.holdBar) {
+      host.setAttribute('data-agy-cd-host', '1');
+    }
     slot.host = host;
     slot.hiddenEl = hideTarget || null;
   }
@@ -570,6 +632,7 @@
     const slot = scopeSlots.get(scope);
     if (!slot) return;
     detachHostBinding(slot);
+    removeHoldBar(slot);
     try {
       if (slot.mount && slot.mount.parentNode) {
         slot.mount.parentNode.removeChild(slot.mount);
@@ -613,12 +676,27 @@
     return detectedState || 'default';
   }
 
+  function createTurnEngine(initialState) {
+    const reduced = config.respectReducedMotion && reducedMotion;
+    const engine = core.createEngine({
+      state: initialState,
+      speed: config.speed,
+      transitionMode: config.transitionMode,
+      transitionScale: TRANSITION_SCALE,
+      maxSeamWait: MAX_SEAM_WAIT_SEC,
+      startGrow: !reduced,
+    });
+    if (reduced) engine.showStatic(initialState);
+    return engine;
+  }
+
   function reconcileScope(scope, theme, now) {
     const running = isScopeTurnRunning(scope);
+    const blocked = running && isScopeWaitingApproval(scope);
     const liveTarget = findPrimaryTargetInScope(scope, running);
     let slot = scopeSlots.get(scope);
 
-    // Track assistant streaming reply growth -> automatically maps to Claude's "write" state!
+    // Track assistant streaming reply growth -> optional "write" animation during text streaming
     const replyLen = running ? measureReplyTextLength(scope) : 0;
     let isStreamingReply = false;
     if (slot && running) {
@@ -631,40 +709,39 @@
       }
     }
 
-    // Case 1: We have a live active status row right now
+    // Case 1: Live active status row right now
     if (liveTarget) {
-      const desiredState = resolveDesiredState(liveTarget.state, slot, now);
+      // Fix 3a: if generic agent-loading says "default" while assistant reply is actively streaming, show "write"
+      const detected = blocked
+        ? 'default'
+        : liveTarget.state === 'default' && isStreamingReply
+          ? 'write'
+          : liveTarget.state;
+      const desiredState = resolveDesiredState(detected, slot, now);
+
       if (!slot) {
         const { mount, svg, dotEls } = createSlotSvg();
-        const engine = core.createEngine({
-          state: desiredState,
-          speed: config.speed,
-          transitionMode: config.transitionMode,
-          maxSeamWait: MAX_SEAM_WAIT_SEC,
-          startIn: !(config.respectReducedMotion && reducedMotion),
-        });
-        if (config.respectReducedMotion && reducedMotion) {
-          engine.showStatic(desiredState);
-        }
+        const engine = createTurnEngine(desiredState);
         slot = {
           scope,
           host: null,
           hiddenEl: null,
+          holdBar: null,
           mount,
           svg,
           dotEls,
           engine,
           targetState: desiredState,
+          isBlocked: blocked,
           lastActiveAt: now,
           cycleStartAt: now,
           lastReplyLen: replyLen,
           lastReplyGrowthAt: 0,
-          holdingGap: false,
         };
         scopeSlots.set(scope, slot);
       } else {
         slot.lastActiveAt = now;
-        slot.holdingGap = false;
+        slot.isBlocked = blocked;
         slot.engine.setSpeed(config.speed);
         slot.engine.setTransitionMode(config.transitionMode);
         if (slot.targetState !== desiredState || slot.engine.getTransitionPhase() === 'exit') {
@@ -672,7 +749,8 @@
           if (config.respectReducedMotion && reducedMotion) {
             slot.engine.showStatic(desiredState);
           } else {
-            slot.engine.setState(desiredState, false);
+            // Immediate transition when entering blocked approval state; seam-aware otherwise
+            slot.engine.setState(desiredState, blocked);
           }
         }
       }
@@ -683,36 +761,35 @@
       return;
     }
 
-    // Case 2: No live shimmer/spinner row right now, BUT the turn is STILL running (inter-command gap or streaming reply!)
+    // Case 2: Inter-command gap or pure-text streaming reply while turn is still running
     if (running && config.enabled && config.scope !== 'thinking-only') {
       if (slot) {
         slot.lastActiveAt = now;
-        slot.holdingGap = true;
+        slot.isBlocked = blocked;
         slot.engine.setSpeed(config.speed);
         slot.engine.setTransitionMode(config.transitionMode);
 
-        // If assistant is actively streaming its reply, morph smoothly into "write";
-        // if animationMode is "cycle" or a fixed state, honor that; otherwise hold previous animation!
-        const nextDetected = isStreamingReply ? 'write' : slot.targetState;
+        const nextDetected = blocked ? 'default' : isStreamingReply ? 'write' : slot.targetState;
         const desiredState = resolveDesiredState(nextDetected, slot, now);
         if (slot.targetState !== desiredState || slot.engine.getTransitionPhase() === 'exit') {
           slot.targetState = desiredState;
           if (config.respectReducedMotion && reducedMotion) {
             slot.engine.showStatic(desiredState);
           } else {
-            slot.engine.setState(desiredState, false);
+            slot.engine.setState(desiredState, blocked);
           }
         }
 
-        // Keep running in place if current host is still connected & visible;
-        // otherwise move smoothly to the latest step header in this scope so it NEVER cuts off!
         if (!slot.host || !slot.host.isConnected || isHiddenNode(slot.host)) {
           const fb = findGapFallbackHost(scope);
           if (fb) {
             attachMountToHost(slot, fb.host, fb.hideTarget, false);
+          } else {
+            const bar = ensureHoldBar(scope, slot);
+            if (bar) attachMountToHost(slot, bar, null, true);
           }
         } else if (!slot.mount.isConnected) {
-          attachMountToHost(slot, slot.host, slot.hiddenEl, false);
+          attachMountToHost(slot, slot.host, slot.hiddenEl, slot.host === slot.holdBar);
         }
 
         applySlotStyle(slot, theme);
@@ -720,52 +797,51 @@
         return;
       }
 
-      // Turn just started (cancel button visible) before first shimmer row appeared:
-      // pre-mount in 'default' (depth breath) so turn begins with Claude's native idle/working breath
+      // Brand-new turn (cancel button visible) before any tool row exists (e.g. pure text reply)
       const fb = findGapFallbackHost(scope);
+      const initState = resolveDesiredState(blocked ? 'default' : 'default', null, now);
+      const { mount, svg, dotEls } = createSlotSvg();
+      const engine = createTurnEngine(initState);
+      slot = {
+        scope,
+        host: null,
+        hiddenEl: null,
+        holdBar: null,
+        mount,
+        svg,
+        dotEls,
+        engine,
+        targetState: initState,
+        isBlocked: blocked,
+        lastActiveAt: now,
+        cycleStartAt: now,
+        lastReplyLen: replyLen,
+        lastReplyGrowthAt: 0,
+      };
       if (fb) {
-        const initState = resolveDesiredState('default', null, now);
-        const { mount, svg, dotEls } = createSlotSvg();
-        const engine = core.createEngine({
-          state: initState,
-          speed: config.speed,
-          transitionMode: config.transitionMode,
-          maxSeamWait: MAX_SEAM_WAIT_SEC,
-          startIn: !(config.respectReducedMotion && reducedMotion),
-        });
-        if (config.respectReducedMotion && reducedMotion) {
-          engine.showStatic(initState);
-        }
-        slot = {
-          scope,
-          host: null,
-          hiddenEl: null,
-          mount,
-          svg,
-          dotEls,
-          engine,
-          targetState: initState,
-          lastActiveAt: now,
-          cycleStartAt: now,
-          lastReplyLen: replyLen,
-          lastReplyGrowthAt: 0,
-          holdingGap: true,
-        };
         scopeSlots.set(scope, slot);
         attachMountToHost(slot, fb.host, fb.hideTarget, false);
         applySlotStyle(slot, theme);
         renderSlot(slot);
+      } else {
+        const bar = ensureHoldBar(scope, slot);
+        if (bar) {
+          scopeSlots.set(scope, slot);
+          attachMountToHost(slot, bar, null, true);
+          applySlotStyle(slot, theme);
+          renderSlot(slot);
+        }
       }
       return;
     }
 
-    // Case 3: Neither live indicator nor active turn — hold through brief debounce, then gracefully collapse out!
+    // Case 3: Turn ended — hold brief debounce, then move to fallback if needed & gracefully collapseOut
     if (slot) {
+      slot.isBlocked = false;
       const idleMs = now - slot.lastActiveAt;
       if (config.enabled && idleMs < TURN_END_DEBOUNCE_MS) {
-        // Keep steady during short React render transitions
         if (slot.host && slot.host.isConnected && !slot.mount.isConnected) {
-          attachMountToHost(slot, slot.host, slot.hiddenEl, false);
+          attachMountToHost(slot, slot.host, slot.hiddenEl, slot.host === slot.holdBar);
         }
         applySlotStyle(slot, theme);
         return;
@@ -776,11 +852,21 @@
         return;
       }
 
-      // Trigger smooth exit collapse to center HUB before unmounting
+      // Fix 3c: if React already removed the active host before exit played, park on fallback host to animate exit
+      if (!slot.host || !slot.host.isConnected || !slot.mount.isConnected) {
+        const fb = findGapFallbackHost(scope);
+        if (fb) {
+          attachMountToHost(slot, fb.host, fb.hideTarget, false);
+        } else {
+          destroyScopeSlot(scope);
+          return;
+        }
+      }
+
       if (slot.engine.getTransitionPhase() !== 'exit') {
         slot.engine.collapseOut();
       }
-      if (slot.engine.isExitComplete() || !slot.host || !slot.host.isConnected) {
+      if (slot.engine.isExitComplete()) {
         destroyScopeSlot(scope);
       }
     }
@@ -826,6 +912,7 @@
           state,
           speed: config.speed,
           transitionMode: config.transitionMode,
+          transitionScale: TRANSITION_SCALE,
           maxSeamWait: MAX_SEAM_WAIT_SEC,
           startIn: !(config.respectReducedMotion && reducedMotion),
         });
@@ -833,11 +920,13 @@
         slot = {
           host: null,
           hiddenEl: null,
+          holdBar: null,
           mount,
           svg,
           dotEls,
           engine,
           targetState: state,
+          isBlocked: false,
         };
         extraSlots.set(host, slot);
       } else {
@@ -925,11 +1014,12 @@
 
   function reconcile() {
     if (destroyed) return;
+    lastReconcileAt = nowMs();
     ensureStyle();
     const theme = sampleThemeSnapshot();
     applyRootAttributes(theme);
 
-    const now = nowMs();
+    const now = lastReconcileAt;
     const visibleScopes = new Set();
     const scopeEls = document.querySelectorAll(SCOPE_SEL);
     for (let i = 0; i < scopeEls.length; i += 1) {
@@ -953,14 +1043,15 @@
     ensureLoop();
   }
 
-  let reconcileScheduled = false;
+  // Fix 3i: coalesce bursty DOM mutations (e.g. token streaming) to at most once per ~90ms
   function scheduleReconcile() {
-    if (destroyed || reconcileScheduled) return;
-    reconcileScheduled = true;
-    queueMicrotask(() => {
-      reconcileScheduled = false;
+    if (destroyed || reconcileTimer !== null) return;
+    const elapsed = nowMs() - lastReconcileAt;
+    const wait = elapsed >= RECONCILE_THROTTLE_MS ? 16 : RECONCILE_THROTTLE_MS - elapsed;
+    reconcileTimer = setTimeout(() => {
+      reconcileTimer = null;
       reconcile();
-    });
+    }, wait);
   }
 
   function onVisibilityChange() {
@@ -1034,7 +1125,6 @@
     attributeFilter: ['class', 'style', 'data-ag-cs-style', 'data-ag-cs-palette', 'data-ag-cs-accent', 'data-theme'],
   });
 
-  // 350ms lightweight reconciliation heartbeat ensures debounce exit triggers promptly
   scanTimer = setInterval(reconcile, 350);
   reconcile();
 
@@ -1069,6 +1159,10 @@
     if (scanTimer !== null) {
       clearInterval(scanTimer);
       scanTimer = null;
+    }
+    if (reconcileTimer !== null) {
+      clearTimeout(reconcileTimer);
+      reconcileTimer = null;
     }
     try { observer?.disconnect(); } catch {}
     observer = null;

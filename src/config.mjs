@@ -24,11 +24,11 @@ export const DEFAULT_CONFIG = Object.freeze({
   animationMode: 'auto',
   colorMode: 'theme',
   customColor: '#D97757',
-  size: 16,
+  size: 20,
   speed: 1.0,
   transitionMode: 'hub',
   respectReducedMotion: true,
-  pauseWhenUnfocused: true,
+  pauseWhenUnfocused: false,
   language: 'auto',
 });
 

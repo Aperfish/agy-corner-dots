@@ -1,11 +1,14 @@
 /**
- * AGY Corner Dots — Core Math Engine, Seam-Aware Hub State Machine,
- * and Antigravity Bilingual Semantic Activity Classifier.
+ * AGY Corner Dots — Core Math Engine, Moving-Loop Hub State Machine,
+ * Choreographed Transitions, and Bilingual Semantic Activity Classifier.
  *
- * Analytical parametric equations and `seam -> out -> hub -> in -> loop`
- * hub transition engine adapted from sentacraft/corner-dots
+ * Base analytical loop geometry adapted from sentacraft/corner-dots
  * (https://github.com/sentacraft/corner-dots), MIT License.
  * Copyright (c) 2026 SentaCraft.
+ *
+ * Moving-loop transition continuity, per-state transition pacing & hub radii,
+ * choreographed read/write blooms, overlapping code beats with depth radii,
+ * grow intro, and seamless exit-revive interpolation implemented in pure math.
  */
 (function (root, factory) {
   const api = factory();
@@ -22,37 +25,107 @@
 
   const STATE_ORDER = Object.freeze([
     'default',
-    'think',
     'search',
-    'read',
     'write',
+    'read',
     'code',
+    'think',
   ]);
 
+  // Per-state loop period, clean seam points, dot counts, measured transition pacing,
+  // per-state hub radius, curated reduced-motion static phase, and bloom curve type.
   const STATE_CONFIGS = Object.freeze({
-    default: Object.freeze({ period: 1.3333, seams: Object.freeze([0, 0.5]), dots: 3 }),
-    search: Object.freeze({ period: 0.6667, seams: Object.freeze([0, 0.5]), dots: 3 }),
-    write: Object.freeze({ period: 2.0, seams: Object.freeze([0, 0.333, 0.667]), dots: 3 }),
-    read: Object.freeze({ period: 2.0, seams: Object.freeze([0, 0.5]), dots: 3 }),
-    code: Object.freeze({ period: 2.5, seams: Object.freeze([0, 0.25, 0.5, 0.75]), dots: 4 }),
-    think: Object.freeze({ period: 3.6667, seams: Object.freeze([0, 0.5]), dots: 3 }),
+    default: Object.freeze({
+      period: 1.3333,
+      seams: Object.freeze([0]),
+      dots: 3,
+      outDuration: 0.47,
+      inDuration: 0.53,
+      hubRadius: 3.8,
+      staticPhase: 0.95,
+      fastIn: false,
+    }),
+    search: Object.freeze({
+      period: 0.6667,
+      seams: Object.freeze([0]),
+      dots: 3,
+      outDuration: 0.47,
+      inDuration: 0.53,
+      hubRadius: 2.8,
+      staticPhase: 0.2,
+      fastIn: false,
+    }),
+    write: Object.freeze({
+      period: 2.0,
+      seams: Object.freeze([0]),
+      dots: 3,
+      outDuration: 0.47,
+      inDuration: 1.03,
+      hubRadius: 2.6,
+      staticPhase: 0.6,
+      fastIn: false,
+    }),
+    read: Object.freeze({
+      period: 2.0,
+      seams: Object.freeze([0]),
+      dots: 3,
+      outDuration: 0.63,
+      inDuration: 0.70,
+      hubRadius: 2.7,
+      staticPhase: 0.733,
+      fastIn: false,
+    }),
+    code: Object.freeze({
+      period: 2.5,
+      seams: Object.freeze([0, 0.24, 0.493, 0.747]),
+      dots: 4,
+      outDuration: 0.30,
+      inDuration: 0.53,
+      hubRadius: 3.15,
+      staticPhase: 0.987,
+      fastIn: false,
+    }),
+    think: Object.freeze({
+      period: 3.6667,
+      seams: Object.freeze([0, 0.491]),
+      dots: 3,
+      outDuration: 0.50,
+      inDuration: 0.53,
+      hubRadius: 1.8,
+      staticPhase: 0.864,
+      fastIn: true,
+    }),
   });
 
   const HUB = Object.freeze({
     cx: 24,
     cy: 24,
-    rx: 4.1,
-    ry: 4.1,
+    rx: 3.8,
+    ry: 3.8,
     opacity: 1,
   });
 
   const HUB_VANISH = Object.freeze({
     cx: 24,
     cy: 24,
-    rx: 0.5,
-    ry: 0.5,
+    rx: 0.45,
+    ry: 0.45,
     opacity: 0,
   });
+
+  const GROW_START_RADIUS = 8.4;
+  const DEFAULT_GROW_DURATION = 0.333;
+
+  function makeHub(state) {
+    const cfg = STATE_CONFIGS[normalizeState(state)];
+    return {
+      cx: 24,
+      cy: 24,
+      rx: cfg.hubRadius,
+      ry: cfg.hubRadius,
+      opacity: 1,
+    };
+  }
 
   function normalizeState(state) {
     if (state === 'idle' || state == null || state === '') return 'default';
@@ -64,18 +137,43 @@
     return key;
   }
 
+  function clamp01(t) {
+    return t <= 0 ? 0 : t >= 1 ? 1 : t;
+  }
+
   function lerp(a, b, t) {
     return (1 - t) * a + t * b;
   }
 
-  function dot(cx, cy, rx, ry) {
-    return { cx, cy, rx, ry: ry === undefined ? rx : ry, opacity: 1 };
+  function dot(cx, cy, rx, ry, opacity = 1) {
+    return { cx, cy, rx, ry: ry === undefined ? rx : ry, opacity };
+  }
+
+  function easeInOutCubic(t) {
+    const x = clamp01(t);
+    return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  }
+
+  function easeOutCubic(t) {
+    const x = clamp01(t);
+    return 1 - Math.pow(1 - x, 3);
+  }
+
+  function lerpSample(a, b, t) {
+    return {
+      cx: lerp(a.cx, b.cx, t),
+      cy: lerp(a.cy, b.cy, t),
+      rx: lerp(a.rx, b.rx, t),
+      ry: lerp(a.ry, b.ry, t),
+      opacity: lerp(a.opacity, b.opacity, t),
+    };
   }
 
   // Analytical parametric equations in canonical 48x48 viewBox centered at (24, 24)
   const MODELS = {
-    // Depth breath: outer dots glide inward and shrink while center dot grows
-    default(u) {
+    // Depth breath: outer dots glide inward and shrink while center dot grows (+0.019 phase calibration)
+    default(uRaw) {
+      const u = (uRaw + 0.019) % 1;
       let w = 0.5 - 0.5 * Math.cos(TAU * u);
       w = w * w * (3 - 2 * w);
       const spread = lerp(16.2, 11.2, w);
@@ -87,8 +185,9 @@
       ];
     },
 
-    // Carousel: one large dot sweeps right in front while two small ones return behind
-    search(u) {
+    // Carousel: one large dot sweeps right in front while two small ones return behind (+0.05 phase calibration)
+    search(uRaw) {
+      const u = uRaw + 0.05;
       return [0, 2 / 3, 1 / 3].map((offset) => {
         const a = TAU * (u / 3 + offset);
         const orbit =
@@ -136,31 +235,71 @@
       });
     },
 
-    // Square: four beats, each swapping one diagonal pair along bowed arcs while the other rests
-    code(u) {
-      const beat = Math.floor(u * 4);
-      const t = Math.min(1, Math.max(0, u * 4 - beat));
-      const eased = t * t * t * (t * (6 * t - 15) + 10);
+    // Square: four beats with ~2.5-frame beat overlap so adjacent diagonal pairs flow smoothly,
+    // plus subtle front/back depth radius separation (~4.3 vs ~4.8) within each swapping pair.
+    code(uRaw) {
+      const u = (uRaw + 0.0067) % 1;
       const corners = [
         [-11.73, -11.9],
         [11.73, -11.9],
         [11.73, 11.9],
         [-11.73, 11.9],
       ];
+      // Each diagonal pair moves twice per full cycle with ~3-frame overlap into neighbor beats
+      const windowWidth = 0.33; // 0.25 nominal beat + 0.04 overlap on each side (~3 frames @ 30fps)
+      const halfWin = windowWidth / 2;
+
       return corners.map(([x, y], k) => {
         const pair = k % 2;
-        const done = Math.floor((beat + 1 - pair) / 2);
-        const sign = done % 2 === 1 ? -1 : 1;
+        const isFrontDot = k < 2;
+        const c1 = pair * 0.25 + 0.125;
+        const c2 = (pair + 2) * 0.25 + 0.125;
+
+        const signedDist = (val, center) => {
+          let d = val - center;
+          if (d > 0.5) d -= 1;
+          if (d < -0.5) d += 1;
+          return d;
+        };
+
+        const d1 = signedDist(u, c1);
+        const d2 = signedDist(u, c2);
+
+        let sign = 1;
+        let theta = 0;
+        const easeSine = (t) => 0.5 - 0.5 * Math.cos(Math.PI * clamp01(t));
+
+        if (Math.abs(d1) <= halfWin) {
+          const t = (d1 + halfWin) / windowWidth;
+          sign = 1;
+          theta = Math.PI * easeSine(t);
+        } else if (Math.abs(d2) <= halfWin) {
+          const t = (d2 + halfWin) / windowWidth;
+          sign = -1;
+          theta = Math.PI * easeSine(t);
+        } else {
+          // Resting between beats: determine parity cleanly from unwrapped position relative to c1/c2
+          const inSwappedHalf =
+            pair === 0 ? u > c1 + halfWin && u < c2 - halfWin : u > c1 + halfWin && u < c2 - halfWin;
+          sign = inSwappedHalf ? -1 : 1;
+          theta = 0;
+        }
+
         const sx = x * sign;
         const sy = y * sign;
-        const theta = beat % 2 === pair ? Math.PI * eased : 0;
         const rot = pair === 0 ? -1 : 1;
         const ca = Math.cos(theta);
         const sa = Math.sin(theta);
+
+        // Front dot of the active pair passes slightly nearer (~4.8), partner slightly further (~4.3)
+        const baseR = isFrontDot ? 4.56 : 4.26;
+        const depthDelta = isFrontDot ? 0.26 * sa : -0.06 * sa;
+        const r = baseR + depthDelta + 0.12 * sa * sa;
+
         return dot(
           24 + sx * ca - rot * 0.1 * sy * sa,
           24 + sy * ca + rot * 0.81 * sx * sa,
-          4.4 + 0.34 * sa * sa
+          r
         );
       });
     },
@@ -196,42 +335,119 @@
     return state === 'search' ? 3 : 1;
   }
 
-  function easeInOutCubic(t) {
-    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-  }
-
-  function easeOutCubic(t) {
-    return 1 - Math.pow(1 - t, 3);
-  }
-
-  function lerpSample(a, b, t) {
-    return {
-      cx: lerp(a.cx, b.cx, t),
-      cy: lerp(a.cy, b.cy, t),
-      rx: lerp(a.rx, b.rx, t),
-      ry: lerp(a.ry, b.ry, t),
-      opacity: lerp(a.opacity, b.opacity, t),
-    };
-  }
-
   function evaluateState(state, u) {
     const name = normalizeState(state);
     const loops = identityLoops(name);
-    return MODELS[name](u - Math.floor(u / loops) * loops);
+    const wrapped = u - Math.floor(u / loops) * loops;
+    return MODELS[name](wrapped);
   }
 
-  function evaluateHubTransition(state, direction, progress, seamPhase = 0) {
-    const t = Math.min(1, Math.max(0, progress));
+  // Pad or pair dot arrays when interpolating across 3 <-> 4 dot transitions (e.g. exit revive)
+  function alignPoseCount(sourcePose, targetCount) {
+    if (sourcePose.length === targetCount) return sourcePose;
+    const out = sourcePose.slice(0, targetCount);
+    while (out.length < targetCount) {
+      out.push(dot(24, 24, 0, 0, 0));
+    }
+    return out;
+  }
+
+  // Choreographed bloom from hub for read.in and write.in, converging seamlessly onto targetPose at t=1
+  function evaluateChoreographedIn(state, progress, targetPose, hub) {
+    const t = clamp01(progress);
+
+    if (state === 'read') {
+      // Dot 0 launches early along the 30° axis as a leading dot; dots 1 & 2 follow staggered from center
+      const delays = [0.0, 0.15, 0.26];
+      const spans = [0.76, 0.85, 0.74];
+      return targetPose.map((tp, k) => {
+        const localT = clamp01((t - delays[k]) / spans[k]);
+        const e = easeInOutCubic(localT);
+        const from = k === 0 ? hub : { cx: 24, cy: 24, rx: hub.rx * 0.45, ry: hub.ry * 0.45, opacity: 1 };
+        const p = lerpSample(from, tp, e);
+        if (k === 0) {
+          // Subtle leading-dot emphasis midway through the fling
+          const boost = 0.55 * Math.sin(Math.PI * localT);
+          p.rx += boost;
+          p.ry += boost;
+        }
+        return p;
+      });
+    }
+
+    if (state === 'write') {
+      // Phase 1 (0..0.34): settle smoothly from center hub down to the typing floor (y = 28.65)
+      // Phase 2 (0.28..1.0): fan out left-to-right with staggered gentle arcs onto the keycap baseline
+      const floor = 28.65;
+      const dropE = easeInOutCubic(clamp01(t / 0.36));
+      const droppedHub = {
+        cx: 24,
+        cy: lerp(24, floor, dropE),
+        rx: lerp(hub.rx, 3.8, dropE),
+        ry: lerp(hub.ry, 3.8, dropE),
+        opacity: 1,
+      };
+
+      return targetPose.map((tp, k) => {
+        const start = 0.24 + k * 0.1;
+        const localT = clamp01((t - start) / (1 - start));
+        const e = easeInOutCubic(localT);
+        const base = lerpSample(droppedHub, tp, e);
+        // Subtle hop arc as each keycap pops into place
+        const hop = 3.2 * Math.sin(Math.PI * localT) * (1 - localT * 0.35);
+        return {
+          ...base,
+          cy: base.cy - hop,
+        };
+      });
+    }
+
+    const cfg = STATE_CONFIGS[state];
+    const e = cfg.fastIn ? easeOutCubic(t) : easeInOutCubic(t);
+    return targetPose.map((tp) => lerpSample(hub, tp, e));
+  }
+
+  /**
+   * Evaluate a moving-loop hub transition (`out`, `in`, or `exit`).
+   * Because the underlying loop keeps advancing during transitions and `easeInOutCubic`
+   * has zero slope at both ends, velocity matches the live loop cleanly with no sudden stop.
+   */
+  function evaluateHubTransition(state, direction, progress, seamPhase = 0, opts = null) {
+    const name = normalizeState(state);
+    const cfg = STATE_CONFIGS[name];
+    const t = clamp01(progress);
+    const elapsed = opts && Number.isFinite(opts.elapsed) ? opts.elapsed : 0;
+    const duration = opts && Number.isFinite(opts.duration) ? opts.duration : 0;
+    const hubStart = makeHub(name);
+    const hubEnd = opts && opts.nextState ? makeHub(opts.nextState) : hubStart;
+
     if (direction === 'out') {
       const e = easeInOutCubic(t);
-      return evaluateState(state, seamPhase).map((pose) => lerpSample(pose, HUB, e));
+      const liveU = seamPhase + (elapsed > 0 ? elapsed / cfg.period : 0);
+      // Smoothly blend hub radius toward nextState's hub in the second half of out
+      const hubBlend = t > 0.5 ? easeInOutCubic((t - 0.5) * 2) : 0;
+      const targetHub = lerpSample(hubStart, hubEnd, hubBlend);
+      return evaluateState(name, liveU).map((pose) => lerpSample(pose, targetHub, e));
     }
+
     if (direction === 'exit') {
       const e = easeInOutCubic(t);
-      return evaluateState(state, seamPhase).map((pose) => lerpSample(pose, HUB_VANISH, e));
+      const liveU = seamPhase + (elapsed > 0 ? elapsed / cfg.period : 0);
+      return evaluateState(name, liveU).map((pose) => lerpSample(pose, HUB_VANISH, e));
     }
-    const e = easeOutCubic(t);
-    return evaluateState(state, 0).map((pose) => lerpSample(HUB, pose, e));
+
+    // `in`: rewind phase from -(inDuration / period) -> 0 so dot velocity matches loop at t=1
+    const inU = duration > 0 ? (elapsed - duration) / cfg.period : 0;
+    const targetPose = evaluateState(name, inU);
+
+    // Seamless revive from arbitrary mid-exit / mid-transition pose (zero visual jump)
+    if (opts && Array.isArray(opts.fromPose) && opts.fromPose.length > 0) {
+      const aligned = alignPoseCount(opts.fromPose, targetPose.length);
+      const e = easeInOutCubic(t);
+      return targetPose.map((tp, i) => lerpSample(aligned[i], tp, e));
+    }
+
+    return evaluateChoreographedIn(name, t, targetPose, hubStart);
   }
 
   function nextSeamAfter(phase, seams) {
@@ -250,11 +466,19 @@
     let queuedImmediate = false;
     let speed = Number.isFinite(options.speed) ? Math.max(0.05, options.speed) : 1;
     let transitionMode = options.transitionMode === 'cut' ? 'cut' : 'hub';
-    const outDuration = Math.max(0, Number.isFinite(options.outDuration) ? options.outDuration : 0.22);
-    const inDuration = Math.max(0, Number.isFinite(options.inDuration) ? options.inDuration : 0.26);
-    const exitDuration = Math.max(0, Number.isFinite(options.exitDuration) ? options.exitDuration : 0.18);
-    // Cap how long we wait for a geometric seam so long-period loops (think: 3.67s, code: 2.5s)
-    // still play visible hub morph transitions during fast agent steps.
+    const transitionScale = Number.isFinite(options.transitionScale)
+      ? Math.max(0.25, Math.min(2, options.transitionScale))
+      : 1.0;
+
+    // Optional explicit overrides (for tests / custom tuning); otherwise use per-state table
+    const overrideOut = Number.isFinite(options.outDuration) ? Math.max(0, options.outDuration) : null;
+    const overrideIn = Number.isFinite(options.inDuration) ? Math.max(0, options.inDuration) : null;
+    const exitDuration = Math.max(0, Number.isFinite(options.exitDuration) ? options.exitDuration : 0.24);
+    const growDuration = Math.max(
+      0,
+      Number.isFinite(options.growDuration) ? options.growDuration : DEFAULT_GROW_DURATION * transitionScale
+    );
+
     const maxSeamWait =
       options.maxSeamWait === Infinity
         ? Infinity
@@ -265,15 +489,62 @@
     const onPhaseChange = typeof options.onPhaseChange === 'function' ? options.onPhaseChange : null;
 
     let phase = 0;
-    let transitionPhase = options.startIn && transitionMode === 'hub' ? 'in' : 'loop';
+    let transitionPhase =
+      transitionMode === 'hub' && options.startGrow
+        ? 'grow'
+        : transitionMode === 'hub' && options.startIn
+          ? 'in'
+          : 'loop';
     let elapsed = 0;
     let exitComplete = false;
+    // Captured live pose when reviving mid-exit so `in` interpolates with zero jump
+    let customFromPose = null;
+
+    function getOutDuration(state) {
+      if (overrideOut !== null) return overrideOut;
+      return STATE_CONFIGS[state].outDuration * transitionScale;
+    }
+
+    function getInDuration(state) {
+      if (overrideIn !== null) return overrideIn;
+      return STATE_CONFIGS[state].inDuration * transitionScale;
+    }
+
+    function computeRawPose() {
+      if (transitionPhase === 'loop') {
+        return evaluateState(currentState, phase);
+      }
+      if (transitionPhase === 'grow') {
+        const progress = growDuration > 0 ? clamp01(elapsed / growDuration) : 1;
+        const e = easeInOutCubic(progress);
+        const targetHub = makeHub(currentState);
+        const r = lerp(GROW_START_RADIUS, targetHub.rx, e);
+        const op = clamp01(progress / 0.18);
+        return [dot(24, 24, r, r, op)];
+      }
+      if (transitionPhase === 'exit') {
+        const progress = exitDuration > 0 ? elapsed / exitDuration : 1;
+        return evaluateHubTransition(currentState, 'exit', progress, phase, {
+          elapsed,
+          duration: exitDuration,
+        });
+      }
+      const duration = transitionPhase === 'out' ? getOutDuration(currentState) : getInDuration(currentState);
+      const progress = duration > 0 ? elapsed / duration : 1;
+      return evaluateHubTransition(currentState, transitionPhase, progress, phase, {
+        elapsed,
+        duration,
+        nextState: queuedState,
+        fromPose: transitionPhase === 'in' ? customFromPose : null,
+      });
+    }
 
     function beginTransition() {
       const next = queuedState;
       if (next === null) return;
       queuedImmediate = false;
       exitComplete = false;
+      customFromPose = null;
       if (transitionMode === 'cut') {
         queuedState = null;
         currentState = next;
@@ -287,7 +558,7 @@
       onPhaseChange?.('out');
     }
 
-    function enterIn() {
+    function enterIn(preserveFromPose = null) {
       const next = queuedState ?? currentState;
       const changed = next !== currentState;
       currentState = next;
@@ -296,6 +567,7 @@
       phase = 0;
       elapsed = 0;
       exitComplete = false;
+      customFromPose = preserveFromPose;
       transitionPhase = 'in';
       if (changed) onStateChange?.(currentState);
       onPhaseChange?.('in');
@@ -305,6 +577,7 @@
       phase = 0;
       elapsed = 0;
       exitComplete = false;
+      customFromPose = null;
       transitionPhase = 'loop';
       onPhaseChange?.('loop');
     }
@@ -313,17 +586,34 @@
       setState(next, immediate = false) {
         const state = normalizeState(next);
 
-        // Revive cleanly if we were in the middle of collapsing out
+        // Seamless revive when exiting: capture current live pose so next frame has ~0 delta!
         if (transitionPhase === 'exit') {
+          const snapshotPose = computeRawPose();
           exitComplete = false;
+          if (transitionMode === 'cut') {
+            currentState = state;
+            queuedState = null;
+            queuedImmediate = false;
+            phase = 0;
+            elapsed = 0;
+            customFromPose = null;
+            transitionPhase = 'loop';
+            onStateChange?.(currentState);
+            onPhaseChange?.('loop');
+            return;
+          }
+          queuedState = state;
+          enterIn(snapshotPose);
+          return;
+        }
+
+        // If still in initial grow phase, simply retarget the upcoming bloom state
+        if (transitionPhase === 'grow') {
+          const changed = state !== currentState;
           currentState = state;
           queuedState = null;
           queuedImmediate = false;
-          phase = 0;
-          elapsed = 0;
-          transitionPhase = transitionMode === 'hub' ? 'in' : 'loop';
-          onStateChange?.(currentState);
-          onPhaseChange?.(transitionPhase);
+          if (changed) onStateChange?.(currentState);
           return;
         }
 
@@ -332,6 +622,7 @@
           queuedImmediate = false;
           return;
         }
+
         queuedState = state === currentState ? null : state;
         queuedImmediate = Boolean(immediate) && queuedState !== null;
 
@@ -351,9 +642,17 @@
 
       collapseOut() {
         if (transitionPhase === 'exit') return;
+        // Advance loop phase to current live instant if exiting from mid-transition
+        if (transitionPhase === 'out') {
+          phase += elapsed / STATE_CONFIGS[currentState].period;
+        } else if (transitionPhase === 'in') {
+          const inDur = getInDuration(currentState);
+          phase = inDur > 0 ? (elapsed - inDur) / STATE_CONFIGS[currentState].period : 0;
+        }
         queuedState = null;
         queuedImmediate = false;
         exitComplete = false;
+        customFromPose = null;
         if (transitionMode === 'cut' || exitDuration <= 0) {
           exitComplete = true;
           transitionPhase = 'exit';
@@ -377,9 +676,10 @@
         currentState = next;
         queuedState = null;
         queuedImmediate = false;
-        phase = 0;
+        phase = STATE_CONFIGS[next].staticPhase;
         elapsed = 0;
         exitComplete = false;
+        customFromPose = null;
         transitionPhase = 'loop';
         if (changed) onStateChange?.(currentState);
         if (wasTransitioning) onPhaseChange?.('loop');
@@ -436,6 +736,14 @@
             const cut = transitionMode === 'cut';
             beginTransition();
             if (cut) break;
+          } else if (transitionPhase === 'grow') {
+            const left = growDuration - elapsed;
+            if (remaining < left) {
+              elapsed += remaining;
+              break;
+            }
+            remaining -= left;
+            enterIn(null);
           } else if (transitionPhase === 'exit') {
             const left = exitDuration - elapsed;
             if (remaining < left) {
@@ -446,58 +754,53 @@
             exitComplete = true;
             break;
           } else {
-            const duration = transitionPhase === 'out' ? outDuration : inDuration;
+            const duration =
+              transitionPhase === 'out' ? getOutDuration(currentState) : getInDuration(currentState);
             const left = duration - elapsed;
             if (remaining < left) {
               elapsed += remaining;
               break;
             }
             remaining -= left;
-            if (transitionPhase === 'out') enterIn();
+            if (transitionPhase === 'out') enterIn(null);
             else enterLoop();
           }
         }
       },
 
       currentPose() {
-        let pose;
-        if (transitionPhase === 'loop') {
-          pose = evaluateState(currentState, phase);
-        } else if (transitionPhase === 'exit') {
-          const progress = exitDuration > 0 ? elapsed / exitDuration : 1;
-          pose = evaluateHubTransition(currentState, 'exit', progress, phase);
-        } else {
-          const duration = transitionPhase === 'out' ? outDuration : inDuration;
-          const progress = duration > 0 ? elapsed / duration : 1;
-          pose = evaluateHubTransition(currentState, transitionPhase, progress, phase);
-        }
-        return pose.slice().sort((a, b) => a.rx - b.rx);
+        return computeRawPose().slice().sort((a, b) => a.rx - b.rx);
       },
     };
   }
 
-  // Pass 1: Leading action verb at the start of the status row (highest priority so e.g.
-  // "运行中inspect ..." resolves to "code", not "read", and "编辑中search.js" resolves to "write").
+  // Official-aligned semantic activity mapping (EN + ZH, prefix verbs highest priority):
+  // - search: web search / web fetch / browsing / marketplace
+  // - read: file reading, viewing, grep, glob, list, exploring local files
+  // - write: file writing/editing/creating/deleting, todo/plan updates, streaming reply extension
+  // - code: terminal commands, build/test/lint, subagents, workflows, MCP calls
+  // - think: thinking / reasoning
+  // - default: generic working / loading / unknown
   const PREFIX_PATTERNS = [
     {
       state: 'think',
-      re: /^(?:thinking|reasoning|planning|pondering|reflecting|deliberating|strategizing|思考中?|正在思考|深度思考|推理中?|正在推理|规划中?|构思中?)/i,
+      re: /^(?:thinking|thought|reasoning|pondering|reflecting|deliberating|strategizing|思考中?|正在思考|深度思考|推理中?|正在推理|构思中?)/i,
     },
     {
       state: 'search',
-      re: /^(?:searching|search\b|finding|find\b|grep(?:ping)?|listing|list\b|locating|exploring|browsing|querying|scanning|looking\s+up|搜索中?|正在搜索|查找中?|正在查找|检索中?|正在检索|探索中?|正在探索|浏览中?|正在浏览|列出|查询中?|扫描中?)/i,
+      re: /^(?:web\s+search|searching\s+(?:the\s+)?web|searching|search\b|fetching|fetch\b|browsing|browse\b|looking\s+up|querying\s+web|搜索网页|网页搜索|搜索中?|正在搜索|浏览网页|正在浏览|检索网页|抓取)/i,
     },
     {
       state: 'write',
-      re: /^(?:writing|write\b|editing|edit\b|creating|create\b|updating|modifying|patching|saving|replacing|deleting|drafting|applying|refactoring|generating|typing|replying|写入中?|正在写入|编辑中?|正在编辑|创建中?|正在创建|修改中?|正在修改|更新中?|正在更新|保存中?|替换中?|删除中?|编写中?|生成中?|回复中?|回答中?|输出中?|应用中?)/i,
+      re: /^(?:writing|wrote|write\b|editing|edited|edit\b|creating|created|create\b|updating|updated|modifying|patching|saving|saved|replacing|deleting|deleted|drafting|applying|refactoring|planning\s+steps|todo|写入中?|正在写入|已写入|编辑中?|正在编辑|已编辑|创建中?|正在创建|已创建|修改中?|正在修改|更新中?|正在更新|保存中?|替换中?|删除中?|编写中?|应用中?)/i,
     },
     {
       state: 'read',
-      re: /^(?:reading|read\b|viewing|view\b|inspecting|checking|opening|fetching|analyzing|analysing|读取中?|正在读取|查看中?|正在查看|阅读中?|正在阅读|检查中?|打开中?|获取中?|分析中?)/i,
+      re: /^(?:reading|read\b|viewing|viewed|view\b|inspecting|inspected|checking|checked|opening|grep(?:ping)?|glob(?:bing)?|finding|find\b|listing|listed|list\b|exploring|explored|locating|scanning|analyzing|analysing|读取中?|正在读取|已读取|查看中?|正在查看|已查看|阅读中?|正在阅读|检查中?|打开中?|列出|查找中?|正在查找|检索中?|正在检索|探索中?|正在探索|扫描中?|分析中?)/i,
     },
     {
       state: 'code',
-      re: /^(?:running|run\b|executing|building|compiling|testing|debugging|installing|calling|invoking|launching|linting|bundling|deploying|运行中?|正在运行|执行中?|正在执行|构建中?|编译中?|测试中?|调试中?|安装中?|调用中?|启动中?)/i,
+      re: /^(?:running|ran\b|run\b|executing|executed|building|built|compiling|testing|tested|debugging|installing|installed|calling|invoking|launching|linting|bundling|deploying|运行中?|正在运行|已运行|执行中?|正在执行|构建中?|编译中?|测试中?|调试中?|安装中?|调用中?|启动中?)/i,
     },
     {
       state: 'default',
@@ -505,27 +808,29 @@
     },
   ];
 
-  // Pass 2: Full-text fallback when no leading verb matched (e.g. tool identifiers or summaries)
+  // For bash/command rows like "Running: List files..." or "运行中 inspect ...", honor first verb of description
+  const RUN_COMMAND_PREFIX_RE = /^(?:running|executing|运行中?|正在运行|执行中?)\s*[:：]?\s*(.+)$/i;
+
   const KEYWORD_PATTERNS = [
     {
       state: 'think',
-      re: /\b(?:thinking|reasoning|planning|evaluating|pondering|reflecting|deliberating|strategizing)\b|思考|推理|深度思考|规划中|构思/i,
+      re: /\b(?:thinking|reasoning|pondering|reflecting|deliberating|strategizing)\b|思考|推理|深度思考|构思/i,
     },
     {
       state: 'search',
-      re: /\b(?:searching|grep|find_by_name|finding|locating|exploring|browsing|querying|scanning|looking\s+up|search_web|search_marketplace|list_dir|listing|web\s+search|codebase)\b|搜索|查找|检索|查询|扫描|浏览网页|列出目录/i,
+      re: /\b(?:search_web|search_marketplace|read_url_content|web\s+search|web\s+fetch|browsing|fetch_url|searching\s+web)\b|网页搜索|搜索网页|浏览网页|抓取网页/i,
     },
     {
       state: 'write',
-      re: /\b(?:writing|editing|creating|updating|modifying|patching|saving|replacing|deleting|drafting|applying\s+edit|refactoring|write_file|edit_file|apply_edits|multi_replace)\b|写入|编辑|修改|创建|更新|保存|替换|删除|重构|编写|应用更改/i,
+      re: /\b(?:write_file|edit_file|apply_edits|multi_replace|replace_file_content|write_to_file|delete_file|update_steps|todowrite|todo|writing|editing|creating|updating|modifying|patching|saving|replacing|deleting|refactoring)\b|写入|编辑|修改|创建|更新|保存|替换|删除|重构|编写|任务清单/i,
     },
     {
       state: 'read',
-      re: /\b(?:reading|viewing|inspecting|checking|opening|fetching|read_file|read_slices|read_resource|view_file|view_code|outline)\b|读取|查看|阅读|检查|获取|打开文件|解析/i,
+      re: /\b(?:read_file|read_slices|read_resource|view_file|view_code|grep_search|find_by_name|list_dir|list_resources|batch_search|codegraph|grep|glob|reading|viewing|inspecting|checking|exploring|listing|outline)\b|读取|查看|阅读|检查|列出目录|打开文件|查找文件|探索/i,
     },
     {
       state: 'code',
-      re: /\b(?:running|executing|building|compiling|testing|debugging|installing|command|terminal|shell|powershell|bash|workflow|subagent|mcp|calling|linting|bundling|deploying|run_command|run_checks|run_workflow|invoke_subagent)\b|运行|执行|构建|编译|测试|调试|安装|命令|终端|子代理|工作流|调用工具/i,
+      re: /\b(?:run_command|run_checks|run_workflow|invoke_subagent|command|terminal|shell|powershell|bash|workflow|subagent|mcp|running|executing|building|compiling|testing|debugging|installing|linting|bundling|deploying)\b|运行|执行|构建|编译|测试|调试|安装|命令|终端|子代理|工作流|调用工具/i,
     },
   ];
 
@@ -542,6 +847,22 @@
     }
 
     if (text) {
+      // Check bash/command descriptions: if it says "Running: List ..." or "Running: Edit ...", classify by verb
+      const cmdMatch = RUN_COMMAND_PREFIX_RE.exec(text);
+      if (cmdMatch && cmdMatch[1]) {
+        const inner = cmdMatch[1].trim();
+        if (/^(?:list|read|view|show|cat|check|inspect|grep|find|ls|查看|读取|列出|检查)\b/i.test(inner)) {
+          return 'read';
+        }
+        if (/^(?:edit|write|create|patch|update|save|format|编辑|写入|创建|修改)\b/i.test(inner)) {
+          return 'write';
+        }
+        if (/^(?:search\s+web|fetch|curl\s+https?|搜索网页|抓取)\b/i.test(inner)) {
+          return 'search';
+        }
+        return 'code';
+      }
+
       for (let i = 0; i < PREFIX_PATTERNS.length; i += 1) {
         if (PREFIX_PATTERNS[i].re.test(text)) {
           return PREFIX_PATTERNS[i].state;
@@ -569,6 +890,8 @@
     STATE_CONFIGS,
     HUB,
     HUB_VANISH,
+    GROW_START_RADIUS,
+    makeHub,
     normalizeState,
     evaluateState,
     evaluateHubTransition,

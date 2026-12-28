@@ -36,12 +36,12 @@
       sizeLabel: '图标尺寸',
       speedLabel: '播放速度',
       transitionLabel: '状态切换方式',
-      transHub: '中心汇聚平滑变形（Hub，原版）',
+      transHub: '中心汇聚平滑变形（Hub）',
       transCut: '直接切换（Cut）',
       reducedMotionLabel: '尊重系统减少动效',
       reducedMotionHint: '不受 Obsidian Prism 轻柔模式冻结',
       pauseBlurLabel: '窗口失焦时暂停动画',
-      pauseBlurHint: '切到其他应用时降低 GPU/CPU 占用',
+      pauseBlurHint: '副屏挂机时建议保持关闭，仅隐藏窗口暂停',
       resetBtn: '恢复默认',
       connected: (n, port) => `已挂载 ${n} 个窗口 · CDP :${port}`,
       disabled: '已暂停（原界面已无损还原）',
@@ -89,12 +89,12 @@
       sizeLabel: 'Icon Size',
       speedLabel: 'Playback Speed',
       transitionLabel: 'State Transition',
-      transHub: 'Seam-aware Hub morph (Original)',
+      transHub: 'Moving-loop Hub morph (Smooth)',
       transCut: 'Direct cut',
       reducedMotionLabel: 'Respect Reduced Motion',
       reducedMotionHint: 'Independent from Obsidian Prism subtle mode',
       pauseBlurLabel: 'Pause When Unfocused',
-      pauseBlurHint: 'Reduces idle GPU/CPU usage in background',
+      pauseBlurHint: 'Leave off for secondary monitors; hidden tabs still pause',
       resetBtn: 'Reset Defaults',
       connected: (n, port) => `Mounted on ${n} window(s) · CDP :${port}`,
       disabled: 'Paused (host UI cleanly restored)',
@@ -167,7 +167,8 @@
     state: previewState,
     speed: 1,
     transitionMode: 'hub',
-    maxSeamWait: 0.45,
+    transitionScale: 0.85,
+    maxSeamWait: 0.9,
   });
 
   function dict() {
@@ -195,7 +196,7 @@
   function resolvePreviewDotColor(cfg, theme) {
     const mode = cfg?.colorMode || 'theme';
     const isDark = theme ? theme.isDark !== false : true;
-    if (mode === 'claude') return isDark ? '#D97757' : '#C15F3C';
+    if (mode === 'claude') return '#D97757';
     if (mode === 'text') return theme?.foreground || (isDark ? '#eef0f6' : '#1f2328');
     if (mode === 'custom') return cfg?.customColor || '#D97757';
     return theme?.primary || '#669DF6';
@@ -293,7 +294,7 @@
     els.optCustomColor.value = cfg.customColor || '#D97757';
     els.optCustomHex.value = cfg.customColor || '#D97757';
 
-    const size = Number(cfg.size || 16);
+    const size = Number(cfg.size || 20);
     els.optSize.value = String(size);
     els.valSize.textContent = `${size} px`;
     els.mockInlineSvg.setAttribute('width', String(size));
@@ -309,7 +310,7 @@
     previewEngine.setTransitionMode(cfg.transitionMode || 'hub');
 
     els.optReducedMotion.checked = cfg.respectReducedMotion !== false;
-    els.optPauseBlur.checked = cfg.pauseWhenUnfocused !== false;
+    els.optPauseBlur.checked = cfg.pauseWhenUnfocused === true;
 
     applyHostTheme(currentTheme, cfg);
     applyI18n();

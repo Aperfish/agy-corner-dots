@@ -7,10 +7,10 @@ html[data-ag-cs-style] .agy-cd-mount[data-agy-cd-own="1"] {
   justify-content: center !important;
   flex: none !important;
   flex-shrink: 0 !important;
-  width: var(--agy-cd-size, 16px) !important;
-  height: var(--agy-cd-size, 16px) !important;
-  min-width: var(--agy-cd-size, 16px) !important;
-  min-height: var(--agy-cd-size, 16px) !important;
+  width: var(--agy-cd-size, 20px) !important;
+  height: var(--agy-cd-size, 20px) !important;
+  min-width: var(--agy-cd-size, 20px) !important;
+  min-height: var(--agy-cd-size, 20px) !important;
   margin-right: 6px !important;
   margin-left: 0 !important;
   padding: 0 !important;
@@ -92,10 +92,6 @@ html[data-agy-cd-color-mode="camp"] .agy-cd-mount[data-agy-cd-own="1"] {
 
 html[data-agy-cd-color-mode="claude"] .agy-cd-mount[data-agy-cd-own="1"] {
   color: #D97757 !important;
-}
-
-html[data-agy-cd-color-mode="claude"][data-agy-cd-theme-tone="light"] .agy-cd-mount[data-agy-cd-own="1"] {
-  color: #C15F3C !important;
 }
 
 html[data-agy-cd-color-mode="text"] .agy-cd-mount[data-agy-cd-own="1"] {
