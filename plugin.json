@@ -2,7 +2,7 @@
   "name": "agy-corner-dots",
   "displayName": "Corner Dots · Claude 六态加载动效",
   "description": "Claude's six-state semantic loading animation (Corner Dots) with smooth moving-loop Hub transitions for Google Antigravity — zero-dependency, widely compatible with Obsidian Prism and all marketplace themes.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "logo": "assets/logo.svg",
   "author": {
     "name": "Aperfish",
