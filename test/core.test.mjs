@@ -212,3 +212,118 @@ test('classifyActivity aligns with official tool semantics and EN/ZH live & past
   assert.equal(core.classifyActivity({ text: 'Working…' }), 'default');
   assert.equal(core.classifyActivity({ text: '正在处理' }), 'default');
 });
+
+test('read.in flings upper-right lead dot at t=0.3 while other two stay near-zero radius', () => {
+  const cfg = core.STATE_CONFIGS.read;
+  const pose = core.evaluateHubTransition('read', 'in', 0.3, 0, {
+    elapsed: 0.3 * cfg.inDuration,
+    duration: cfg.inDuration,
+  });
+  const byDist = pose
+    .map((d, idx) => ({ d, idx, dist: Math.hypot(d.cx - 24, d.cy - 24) }))
+    .sort((a, b) => b.dist - a.dist);
+
+  const lead = byDist[0].d;
+  assert.ok(lead.cx > 24 && lead.cy < 24, `expected upper-right lead dot, got (${lead.cx}, ${lead.cy})`);
+  assert.ok(byDist[1].d.rx < 0.5, `expected second dot rx ~ 0, got ${byDist[1].d.rx}`);
+  assert.ok(byDist[2].d.rx < 0.5, `expected third dot rx ~ 0, got ${byDist[2].d.rx}`);
+});
+
+test('write.in pops three keycaps sequentially with peak cy < 18 and lands cleanly on loop u=0', () => {
+  const cfg = core.STATE_CONFIGS.write;
+  const liftTimes = [null, null, null];
+  const minY = [Infinity, Infinity, Infinity];
+
+  for (let i = 0; i <= 100; i += 1) {
+    const t = i / 100;
+    const pose = core.evaluateHubTransition('write', 'in', t, 0, {
+      elapsed: t * cfg.inDuration,
+      duration: cfg.inDuration,
+    });
+    for (let k = 0; k < 3; k += 1) {
+      if (pose[k].cy < minY[k]) minY[k] = pose[k].cy;
+      if (liftTimes[k] === null && t > 0.24 && pose[k].cy < 28.0) {
+        liftTimes[k] = t;
+      }
+    }
+  }
+
+  // Strictly sequential left-to-right liftoff
+  assert.ok(liftTimes[0] !== null && liftTimes[1] !== null && liftTimes[2] !== null, `all three lift off: ${liftTimes}`);
+  assert.ok(liftTimes[0] < liftTimes[1] && liftTimes[1] < liftTimes[2], `sequential liftoff: ${liftTimes}`);
+  for (let k = 0; k < 3; k += 1) {
+    assert.ok(minY[k] < 18, `expected keycap ${k} peak cy < 18, got ${minY[k].toFixed(2)}`);
+  }
+
+  // At t=1, matches loop u=0
+  const endPose = core.evaluateHubTransition('write', 'in', 1, 0, {
+    elapsed: cfg.inDuration,
+    duration: cfg.inDuration,
+  });
+  const loop0 = core.evaluateState('write', 0);
+  for (let k = 0; k < 3; k += 1) {
+    assert.ok(Math.abs(endPose[k].cx - loop0[k].cx) < 1e-5);
+    assert.ok(Math.abs(endPose[k].cy - loop0[k].cy) < 1e-5);
+    assert.ok(Math.abs(endPose[k].rx - loop0[k].rx) < 1e-5);
+    assert.ok(Math.abs(endPose[k].ry - loop0[k].ry) < 1e-5);
+  }
+});
+
+test('collapseOut mid-out and mid-in produces near-zero pose discontinuity for every state', () => {
+  for (const state of core.STATE_ORDER) {
+    const nextState = core.STATE_ORDER[(core.STATE_ORDER.indexOf(state) + 1) % core.STATE_ORDER.length];
+
+    // 1. Mid-out -> collapseOut
+    const engOut = core.createEngine({ state, transitionMode: 'hub' });
+    engOut.step(0.15);
+    engOut.setState(nextState, true);
+    engOut.step(0.12);
+    assert.equal(engOut.getTransitionPhase(), 'out', `${state} should be in out`);
+    const beforeOut = engOut.currentPose();
+    engOut.collapseOut();
+    const afterOut = engOut.currentPose();
+    assert.equal(afterOut.length, beforeOut.length);
+    for (let i = 0; i < beforeOut.length; i += 1) {
+      assert.ok(Math.abs(afterOut[i].cx - beforeOut[i].cx) < 1e-5, `${state} mid-out cx jump`);
+      assert.ok(Math.abs(afterOut[i].cy - beforeOut[i].cy) < 1e-5, `${state} mid-out cy jump`);
+      assert.ok(Math.abs(afterOut[i].rx - beforeOut[i].rx) < 1e-5, `${state} mid-out rx jump`);
+      assert.ok(Math.abs(afterOut[i].ry - beforeOut[i].ry) < 1e-5, `${state} mid-out ry jump`);
+      assert.ok(Math.abs(afterOut[i].opacity - beforeOut[i].opacity) < 1e-5, `${state} mid-out op jump`);
+    }
+
+    // 2. Mid-in -> collapseOut
+    const engIn = core.createEngine({ state, transitionMode: 'hub', startIn: true });
+    engIn.step(0.2);
+    assert.equal(engIn.getTransitionPhase(), 'in', `${state} should be in in`);
+    const beforeIn = engIn.currentPose();
+    engIn.collapseOut();
+    const afterIn = engIn.currentPose();
+    assert.equal(afterIn.length, beforeIn.length);
+    for (let i = 0; i < beforeIn.length; i += 1) {
+      assert.ok(Math.abs(afterIn[i].cx - beforeIn[i].cx) < 1e-5, `${state} mid-in cx jump`);
+      assert.ok(Math.abs(afterIn[i].cy - beforeIn[i].cy) < 1e-5, `${state} mid-in cy jump`);
+      assert.ok(Math.abs(afterIn[i].rx - beforeIn[i].rx) < 1e-5, `${state} mid-in rx jump`);
+      assert.ok(Math.abs(afterIn[i].ry - beforeIn[i].ry) < 1e-5, `${state} mid-in ry jump`);
+      assert.ok(Math.abs(afterIn[i].opacity - beforeIn[i].opacity) < 1e-5, `${state} mid-in op jump`);
+    }
+  }
+});
+
+test('read.out matches loop at t=0 and collapses to center (24, 24) at t=1 across all 6 seams', () => {
+  const seams = core.STATE_CONFIGS.read.seams;
+  assert.equal(seams.length, 6);
+  const dur = core.STATE_CONFIGS.read.outDuration;
+
+  for (const seam of seams) {
+    const loopPose = core.evaluateState('read', seam);
+    const outStart = core.evaluateHubTransition('read', 'out', 0, seam, { elapsed: 0, duration: dur });
+    const outEnd = core.evaluateHubTransition('read', 'out', 1, seam, { elapsed: dur, duration: dur });
+
+    for (let k = 0; k < 3; k += 1) {
+      assert.ok(Math.abs(outStart[k].cx - loopPose[k].cx) < 1e-4, `seam ${seam} dot ${k} start cx`);
+      assert.ok(Math.abs(outStart[k].cy - loopPose[k].cy) < 1e-4, `seam ${seam} dot ${k} start cy`);
+      assert.ok(Math.abs(outEnd[k].cx - 24) < 1e-4, `seam ${seam} dot ${k} end cx=${outEnd[k].cx}`);
+      assert.ok(Math.abs(outEnd[k].cy - 24) < 1e-4, `seam ${seam} dot ${k} end cy=${outEnd[k].cy}`);
+    }
+  }
+});

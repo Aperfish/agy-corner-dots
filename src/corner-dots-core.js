@@ -58,7 +58,7 @@
     }),
     write: Object.freeze({
       period: 2.0,
-      seams: Object.freeze([0]),
+      seams: Object.freeze([0.83]),
       dots: 3,
       outDuration: 0.47,
       inDuration: 1.03,
@@ -68,7 +68,7 @@
     }),
     read: Object.freeze({
       period: 2.0,
-      seams: Object.freeze([0]),
+      seams: Object.freeze([0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6]),
       dots: 3,
       outDuration: 0.63,
       inDuration: 0.70,
@@ -115,6 +115,7 @@
     opacity: 0,
   });
 
+  const WRITE_FLOOR = 29.15;
   const GROW_START_RADIUS = 8.4;
   const DEFAULT_GROW_DURATION = 0.333;
 
@@ -204,25 +205,24 @@
     // Keycaps: tight left-to-right double-hop ripple with mid-air stretch and landing squash
     write(u) {
       const r0 = 4.34;
-      const floor = 28.65;
-      const t1 = 0.345;
-      const t2 = 0.686;
+      const t1 = 0.344;
+      const t2 = 0.675;
       return [0, 1, 2].map((k) => {
-        const x = 6.95 + 17.05 * k;
-        const t = (u + 0.026 - k / 12 + 1) % 1;
+        const x = 7 + 17.07 * k;
+        const t = (u + 0.023 - k / 12 + 1) % 1;
         if (t < t1) {
           const q = t / t1;
           const s = Math.sin(Math.PI * q);
           const sq = Math.max(0, (q - 0.72) / 0.28);
-          return dot(x, floor - 15.48 * Math.pow(s, 1.35), r0, r0 + 1.29 * s - 1.09 * sq * sq);
+          return dot(x, WRITE_FLOOR - 14.9 * Math.pow(s, 1.04), r0, r0 + 1.29 * s - 1.09 * sq * sq);
         }
         if (t < t2) {
           const q = (t - t1) / (t2 - t1);
           const s = Math.sin(Math.PI * q);
           const sq = Math.max(0, (0.22 - q) / 0.22);
-          return dot(x, floor - 13.5 * Math.pow(s, 1.35), r0, r0 + 1.24 * s - 1.09 * sq * sq);
+          return dot(x, WRITE_FLOOR - 13.1 * Math.pow(s, 1.04), r0, r0 + 1.24 * s - 1.09 * sq * sq);
         }
-        return dot(x, floor, r0, r0);
+        return dot(x, WRITE_FLOOR, r0, r0);
       });
     },
 
@@ -328,59 +328,73 @@
     return out;
   }
 
-  // Choreographed bloom from hub for read.in and write.in, converging seamlessly onto targetPose at t=1
-  function evaluateChoreographedIn(state, progress, targetPose, hub) {
-    const t = clamp01(progress);
+  // write.in: the hub drops to the floor and squashes, then pops three keycaps out one after another.
+  function evaluateWriteIn(t, targetPose, hub) {
+    const drop = Math.pow(clamp01(t / 0.24), 2.3);
+    const ball = dot(24, lerp(24, 29.35, drop), lerp(hub.rx, 4.5, drop), lerp(hub.ry, 3.35, drop));
+    const launch = [0.25, 0.37, 0.505];
+    const land = [0.793, 0.92, 0.966];
+    return targetPose.map((tp, k) => {
+      if (t <= launch[k]) return { ...ball };
+      const q = (t - launch[k]) / (land[k] - launch[k]);
+      if (q >= 1) return tp; // landed: hand over to the live loop, which is grounded here
+      const s = Math.sin(Math.PI * q);
+      const squash = Math.max(0, 1 - q / 0.12);
+      return dot(lerp(24, tp.cx, q), WRITE_FLOOR - 12.6 * s, 4.33, 4.33 + 0.75 * s - 0.8 * squash * squash);
+    });
+  }
 
-    if (state === 'read') {
-      // Dot 0 launches early along the 30° axis as a leading dot; dots 1 & 2 follow staggered from center
-      const delays = [0.0, 0.15, 0.26];
-      const spans = [0.76, 0.85, 0.74];
-      return targetPose.map((tp, k) => {
-        const localT = clamp01((t - delays[k]) / spans[k]);
-        const e = easeInOutCubic(localT);
-        const from = k === 0 ? hub : { cx: 24, cy: 24, rx: hub.rx * 0.45, ry: hub.ry * 0.45, opacity: 1 };
-        const p = lerpSample(from, tp, e);
-        if (k === 0) {
-          // Subtle leading-dot emphasis midway through the fling
-          const boost = 0.55 * Math.sin(Math.PI * localT);
-          p.rx += boost;
-          p.ry += boost;
-        }
-        return p;
-      });
-    }
+  // write.out: keycaps are gathered left to right instead of all at once.
+  function evaluateWriteOut(t, livePose, targetHub) {
+    const start = [0, 0.09, 0.17];
+    const span = [0.51, 0.63, 0.73];
+    return livePose.map((p, k) => lerpSample(p, targetHub, easeInOutCubic((t - start[k]) / span[k])));
+  }
 
-    if (state === 'write') {
-      // Phase 1 (0..0.34): settle smoothly from center hub down to the typing floor (y = 28.65)
-      // Phase 2 (0.28..1.0): fan out left-to-right with staggered gentle arcs onto the keycap baseline
-      const floor = 28.65;
-      const dropE = easeInOutCubic(clamp01(t / 0.36));
-      const droppedHub = {
-        cx: 24,
-        cy: lerp(24, floor, dropE),
-        rx: lerp(hub.rx, 3.8, dropE),
-        ry: lerp(hub.ry, 3.8, dropE),
-        opacity: 1,
-      };
+  // Phase of dot k inside its half swing: 0 = centre, 0.25 = outer extreme, 0.5 = centre again.
+  function readHalfSwing(u, k) {
+    const v = (u + 0.67 - k / 6) * 2;
+    return (v - Math.floor(v)) / 2;
+  }
 
-      return targetPose.map((tp, k) => {
-        const start = 0.24 + k * 0.1;
-        const localT = clamp01((t - start) / (1 - start));
-        const e = easeInOutCubic(localT);
-        const base = lerpSample(droppedHub, tp, e);
-        // Subtle hop arc as each keycap pops into place
-        const hop = 3.2 * Math.sin(Math.PI * localT) * (1 - localT * 0.35);
-        return {
-          ...base,
-          cy: base.cy - hop,
-        };
-      });
-    }
+  // read.out: the inbound dot rides the loop into the centre, the outbound dot finishes its swing
+  // and then falls back, the centre dot waits and grows into the hub.
+  function evaluateReadOut(t, seamPhase, targetHub) {
+    const cfg = STATE_CONFIGS.read;
+    const adv = (t * cfg.outDuration) / cfg.period;
+    const base = evaluateState('read', seamPhase);
+    const g = clamp01(t / 0.3);
+    const grow = 1 - (1 - g) * (1 - g);
+    return base.map((b, k) => {
+      const v = readHalfSwing(seamPhase, k);
+      if (v < 0.04 || v > 0.46) return lerpSample(b, targetHub, grow);
+      const inbound = v > 0.25;
+      const p = evaluateState('read', seamPhase + Math.min(adv, (inbound ? 0.5 : 0.25) - v))[k];
+      if (inbound) {
+        const r = Math.max(p.rx, lerp(1.3, targetHub.rx, grow));
+        return lerpSample(dot(p.cx, p.cy, r), targetHub, clamp01((t - 0.55) / 0.2));
+      }
+      const fall = clamp01((t - 0.383) / 0.617);
+      return lerpSample(p, targetHub, fall * fall);
+    });
+  }
 
-    const cfg = STATE_CONFIGS[state];
-    const e = cfg.fastIn ? easeOutCubic(t) : easeInOutCubic(t);
-    return targetPose.map((tp) => lerpSample(hub, tp, e));
+  // read.in: the hub itself is flung out along the -30 degree axis; the opposite dot is born at the
+  // centre and follows the live loop; the third appears at the centre just before the loop starts.
+  function evaluateReadIn(t, hub) {
+    const cfg = STATE_CONFIGS.read;
+    const u = ((t - 1) * cfg.inDuration) / cfg.period;
+    const e = Math.sin((Math.PI / 2) * clamp01(t / 0.82));
+    const lead = lerpSample(hub, evaluateState('read', Math.max(-0.087, u))[2], e);
+    const follow = evaluateState('read', Math.max(-0.17, u))[0];
+    const born = clamp01((u + 0.195) / 0.025);
+    const centre = evaluateState('read', 0)[1];
+    const late = clamp01((t - 0.93) / 0.07);
+    return [
+      dot(follow.cx, follow.cy, follow.rx * born),
+      dot(lerp(24, centre.cx, late), lerp(24, centre.cy, late), centre.rx * late),
+      lead,
+    ];
   }
 
   /**
@@ -403,11 +417,16 @@
       // Smoothly blend hub radius toward nextState's hub in the second half of out
       const hubBlend = t > 0.5 ? easeInOutCubic((t - 0.5) * 2) : 0;
       const targetHub = lerpSample(hubStart, hubEnd, hubBlend);
+      if (name === 'read') return evaluateReadOut(t, seamPhase, targetHub);
+      if (name === 'write') return evaluateWriteOut(t, evaluateState(name, liveU), targetHub);
       return evaluateState(name, liveU).map((pose) => lerpSample(pose, targetHub, e));
     }
 
     if (direction === 'exit') {
       const e = easeInOutCubic(t);
+      if (opts && Array.isArray(opts.fromPose) && opts.fromPose.length > 0) {
+        return opts.fromPose.map((pose) => lerpSample(pose, HUB_VANISH, e));
+      }
       const liveU = seamPhase + (elapsed > 0 ? elapsed / cfg.period : 0);
       return evaluateState(name, liveU).map((pose) => lerpSample(pose, HUB_VANISH, e));
     }
@@ -424,7 +443,10 @@
       return targetPose.map((tp, i) => lerpSample(aligned[i], tp, e));
     }
 
-    return evaluateChoreographedIn(name, t, targetPose, hubStart);
+    if (name === 'read') return evaluateReadIn(t, hubStart);
+    if (name === 'write') return evaluateWriteIn(t, targetPose, hubStart);
+    const e = cfg.fastIn ? easeOutCubic(t) : easeInOutCubic(t);
+    return targetPose.map((tp) => lerpSample(hubStart, tp, e));
   }
 
   function nextSeamAfter(phase, seams) {
@@ -504,6 +526,7 @@
         return evaluateHubTransition(currentState, 'exit', progress, phase, {
           elapsed,
           duration: exitDuration,
+          fromPose: customFromPose,
         });
       }
       const duration = transitionPhase === 'out' ? getOutDuration(currentState) : getInDuration(currentState);
@@ -619,6 +642,7 @@
 
       collapseOut() {
         if (transitionPhase === 'exit') return;
+        const midTransitionPose = transitionPhase === 'loop' ? null : computeRawPose();
         // Advance loop phase to current live instant if exiting from mid-transition
         if (transitionPhase === 'out') {
           phase += elapsed / STATE_CONFIGS[currentState].period;
@@ -629,7 +653,7 @@
         queuedState = null;
         queuedImmediate = false;
         exitComplete = false;
-        customFromPose = null;
+        customFromPose = midTransitionPose;
         if (transitionMode === 'cut' || exitDuration <= 0) {
           exitComplete = true;
           transitionPhase = 'exit';
