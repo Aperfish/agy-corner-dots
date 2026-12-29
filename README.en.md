@@ -3,7 +3,7 @@
 > Brings Claude's six-state semantic loading animation (`default` / `search` / `write` / `read` / `code` / `think`) with smooth moving-loop Hub transitions to Google Antigravity — **zero-dependency, non-destructive, and purpose-built for wide compatibility with mainstream AGY theme plugins (such as Obsidian Prism) and all official marketplace themes.**
 
 <p align="center">
-  <img src="./assets/demo.gif" alt="AGY Corner Dots — Six-State & Hub Morph Demo" width="740" />
+  <img src="./assets/demo.webp" alt="AGY Corner Dots — Six-State & Hub Morph Demo (60fps)" width="740" />
 </p>
 
 [简体中文](./README.md) · [Why Theme-Compatible](#built-for-theme-compatibility) · [Six Semantic States](#six-states--smooth-moving-loop-transitions) · [Installation](#installation)

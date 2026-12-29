@@ -10,7 +10,7 @@
     "theme-compatible",
     "sidebar"
   ],
-  "screenshots": ["assets/demo.gif"],
+  "screenshots": ["assets/demo.webp"],
   "minAntigravityVersion": "2.0.0",
   "platforms": ["win32", "darwin", "linux"],
   "releaseAsset": "agy-corner-dots.tar.gz"
